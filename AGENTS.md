@@ -15,7 +15,7 @@
 - No anonymous/guest sign-in (no per-device/IP cap available). Why: unlimited throwaway wallets.
 - Live updates use 5s query polling, not realtime.
 - deploy/reset-demo-data.sql is the manual reset script; never a UI button.
-- Passwords are scrypt hashes made in the server; session and email tokens are random and stored only as SHA-256; auth endpoints are rate limited with persisted counters (`auth.throttle`). Email confirmation stays required. Why: a database leak must not be replayable as logins.
+- Passwords are scrypt hashes made in the server; session and email tokens are random and stored only as SHA-256; auth endpoints are rate limited with persisted counters (`auth.throttle`). Email confirmation is on by default; `REQUIRE_EMAIL_CONFIRMATION=false` (server-only, used while there is no mail provider) makes sign-up store the account as confirmed and sign in directly, and the database still checks `email_confirmed_at`. Sign-up asks for the password twice because there is no email recovery. Why: a database leak must not be replayable as logins.
 - Current price/fee = newest `price_versions` row (append-only); fee in basis points, rounded half up as `(subtotal*bps+5000) div 10000` in SQL `get_quote`/`execute_trade` and TS `feeFor`. `coin_config.price_cents/fee_rate` are deprecated. Why: auditable price history, identical math.
 - Supply: `treasury` singleton; buys debit it, sells credit it; circulating = max_supply − treasury. Why: fixed supply.
 - Roles only in `user_roles`, checked via `has_role()`; first admin is granted by manual SQL in README. Why: no privilege escalation.

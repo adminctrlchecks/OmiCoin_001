@@ -15,18 +15,28 @@ export const getCurrentUser = createServerFn({ method: "GET" }).handler(async ()
 
 export const signUpFn = createServerFn({ method: "POST" })
   .inputValidator(z.object({ email, password: passwordSchema }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<{ ok: true; user: PublicUser | null }> => {
     const a = await import("./auth.server"); const { sql } = await import("./db.server"); const { sendMail, siteUrl } = await import("./mail.server");
     await a.throttle(`signup:ip:${a.clientIp()}`, 3600, 10);
     await a.throttle(`signup:email:${a.emailKey(data.email)}`, 3600, 3);
     const hash = await a.hashPassword(data.password);
-    const rows = await sql()`insert into auth.users (email, encrypted_password) values (${data.email}, ${hash}) on conflict (email) do nothing returning id`;
+    const direct = !a.requireEmailConfirmation();
+    const rows = await sql()`insert into auth.users (email, encrypted_password, email_confirmed_at)
+      values (${data.email}, ${hash}, case when ${direct}::boolean then now() else null end)
+      on conflict (email) do nothing returning id, email, email_confirmed_at`;
+    const u = rows[0];
+    if (direct) {
+      // No email step: say plainly when the address is taken (this does reveal that it has an account), else sign in.
+      if (!u) throw new a.AuthError("EMAIL_TAKEN");
+      await a.startSession(String(u["id"]));
+      return { ok: true, user: { id: String(u["id"]), email: String(u["email"]), email_confirmed_at: String(u["email_confirmed_at"]) } };
+    }
     // Same answer whether or not the address already had an account, so sign-up can't be used to look up emails.
-    if (rows[0]) {
-      const token = await a.createToken(String(rows[0]["id"]), "confirm", 60 * 24);
+    if (u) {
+      const token = await a.createToken(String(u["id"]), "confirm", 60 * 24);
       await sendMail({ to: data.email, subject: "Confirm your Omicoin email", text: "Welcome to Omicoin. Confirm your email to finish creating your account:", link: `${siteUrl()}/confirm-email?token=${token}` }).catch(() => false);
     }
-    return { ok: true as const };
+    return { ok: true, user: null };
   });
 
 export const signInFn = createServerFn({ method: "POST" })

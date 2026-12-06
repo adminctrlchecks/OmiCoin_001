@@ -10,8 +10,14 @@ const SESSION_DAYS = 30, SESSION_MAX_DAYS = 90;
 const sha256 = (s: string) => createHash("sha256").update(s).digest();
 
 export class AuthError extends Error {
-  constructor(public code: "INVALID_CREDENTIALS" | "EMAIL_NOT_CONFIRMED" | "RATE_LIMITED" | "TOKEN_INVALID" | "UNAUTHENTICATED") { super(code); }
+  constructor(public code: "INVALID_CREDENTIALS" | "EMAIL_NOT_CONFIRMED" | "EMAIL_TAKEN" | "RATE_LIMITED" | "TOKEN_INVALID" | "UNAUTHENTICATED") { super(code); }
 }
+
+/**
+ * Email confirmation is ON unless REQUIRE_EMAIL_CONFIRMATION is exactly "false". While it is off (no mail provider
+ * yet), sign-up stores the account as already confirmed and signs the browser in; turn it back on when SMTP exists.
+ */
+export const requireEmailConfirmation = () => process.env["REQUIRE_EMAIL_CONFIRMATION"] !== "false";
 
 // ---- passwords: see ./password.ts ---------------------------------------------------------------------
 let dummy: Promise<string> | undefined;

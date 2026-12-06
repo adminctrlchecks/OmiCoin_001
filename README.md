@@ -19,7 +19,7 @@ browser  ──HTTPS──►  Nginx  ──►  Node (Nitro) server  ──► 
 - Migrations run as **`omicoin_owner`** (owns the database, not a superuser). The cluster superuser is never used by the app.
 - Passwords are salted scrypt hashes. Session and email-link tokens are random 32-byte values; only their SHA-256 is stored.
   The session cookie is `httpOnly`, `SameSite=Lax` and `Secure` in production. Sign-in, sign-up and reset are rate limited with
-  persisted counters. Email confirmation is required before a wallet exists.
+  persisted counters. A wallet needs a confirmed account: with `REQUIRE_EMAIL_CONFIRMATION=true` (default) that means clicking the emailed link; with `false` (used while there is no mail provider) sign-up confirms the account and signs the person straight in.
 
 ## Data model
 | Table | Purpose | Browser access (through server functions) |
@@ -112,7 +112,7 @@ All admin writes are SECURITY DEFINER functions that check `has_role(auth.uid(),
 ## Deploying
 `deploy/OMICOIN-SERVER-PLAN.md` is the written plan and `deploy/native/` holds the cluster config, role/database bootstrap and
 systemd unit. `deploy/migrate.sh` applies only the migrations listed in `deploy/migration-manifest.txt` (full SHA-256), after a backup.
-Email links need SMTP settings (`.env.example`); until they exist, `deploy/confirm-user.sh` confirms an account by hand.
+Email links need SMTP settings (`.env.example`); until they exist, the server runs with `REQUIRE_EMAIL_CONFIRMATION=false` (no email step, and no password reset by email). `deploy/confirm-user.sh` still confirms an account by hand when confirmation is on.
 
 ## Known gaps
 - Price changes take effect immediately; scheduled (future-dated) changes are not built.

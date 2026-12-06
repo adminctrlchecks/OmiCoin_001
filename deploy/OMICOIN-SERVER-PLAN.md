@@ -22,7 +22,7 @@ GitHub or DNS is run by the owner, one block at a time, after approval.
 | D2 | Identity | real user + private group `omicoin` (UID 1001 / GID 1002), `/home/omicoin`, `/bin/bash`, password locked, SSH key login only, no sudo, no extra groups; separate from `kpyxal` in both directions. Done and verified |
 | D3 | Database | OWN PostgreSQL 16 cluster in `/var/www/omicoin/data/postgres`, `127.0.0.1:5433`, systemd unit `omicoin-postgres` (`User=omicoin`, `MemoryMax=1G`). The packaged default cluster and port 5432 are not touched |
 | D4 | No third-party backend | no Supabase, GoTrue or PostgREST. The Node server signs users in and is the only database client. No Docker on the server |
-| D5 | Sign-up email | SMTP provider deferred. Email confirmation stays ON, so public sign-up cannot complete until SMTP is set; `deploy/confirm-user.sh` confirms an account by hand |
+| D5 | Sign-up email | SMTP provider deferred. Changed after launch testing: `REQUIRE_EMAIL_CONFIRMATION=false` in `env/app.env` makes sign-up store the account as confirmed and sign in directly (no email step; password reset by email does not work yet). Set it back to `true` when SMTP exists; `deploy/confirm-user.sh` confirms an account by hand |
 | D6 | Build | on the server from the exact commit, as `omicoin`, with its own pnpm and PM2 (pinned versions installed under `/home/omicoin`, asked before any download) |
 | D7 | Release model | reviewed local commit → GitHub → server fetches the exact SHA (read-only deploy key owned by `omicoin`, own SSH host alias) → gates |
 | D8 | Migration `0006` | included for the function review below; applied only after the owner approves the review |
@@ -126,7 +126,7 @@ No anon-callable function moves money or changes the ledger. Findings open: none
 ## 10. Gates (stop and report at the first failure)
 1. Deployed SHA equals the approved SHA. 2. `omicoin-postgres` active, listening on `127.0.0.1:5433` only, scram only, `MemoryMax` set.
 3. Applied migrations equal the manifest. 4. `integrity-check.sh` says `ok=true`. 5. `/`, `/ledger`, `/coin`, `/auth` return 200 locally and over HTTPS.
-6. Account flow: sign-up → manual confirm → sign-in → wallet → one test buy → ledger verifies → sign-out (until SMTP exists, confirmation is by `confirm-user.sh`).
+6. Account flow: sign-up (signs straight in while `REQUIRE_EMAIL_CONFIRMATION=false`, else manual confirm) → wallet → one test buy → ledger verifies → sign-out → sign-in.
 7. Privilege test as `omicoin_app`/`anon`/`authenticated` matches section 5. 8. Existing sites return the same status codes as the audit baseline and `nginx -t` is clean.
 9. No secret in the browser bundle, logs or git; env files are 0600; no world-writable path created by Omicoin. 10. Backup written; restore into a throwaway database succeeds.
 

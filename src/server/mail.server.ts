@@ -1,6 +1,6 @@
 // Server-only email. Real delivery needs SMTP settings (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS,
-// MAIL_FROM). Until they are set, no email can leave the server, so email confirmation (which stays ON)
-// cannot complete for new sign-ups; an admin can confirm an account with scripts/confirm-user.mjs.
+// MAIL_FROM). Until they are set, no email can leave the server, so run with REQUIRE_EMAIL_CONFIRMATION=false (sign-up then signs
+// the person straight in); with it ON, new sign-ups cannot complete until an admin runs deploy/confirm-user.sh.
 // Links are never written to logs in production.
 export interface Mail { to: string; subject: string; text: string; link: string }
 

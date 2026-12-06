@@ -6,7 +6,7 @@ import { sessionQuery } from "@/lib/session";
 import { useSession } from "@/hooks/use-session";
 import { AuthField, FormMessage } from "@/components/site/AuthField";
 import { CoinLogo } from "@/components/site/CoinLogo";
-import { emailSchema, firstError, friendlyAuthError, signInSchema, signUpSchema } from "@/lib/auth";
+import { emailSchema, firstError, friendlyAuthError, signInSchema, signUpFormSchema } from "@/lib/auth";
 
 type Mode = "signin" | "signup" | "forgot";
 
@@ -28,6 +28,7 @@ function AuthPage() {
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -35,13 +36,13 @@ function AuthPage() {
 
   useEffect(() => { if (signedIn) void navigate({ to, replace: true }); }, [signedIn, navigate, to]);
 
-  const switchTo = (m: Mode) => { setMode(m); setError(null); setInfo(null); setUnconfirmed(false); };
+  const switchTo = (m: Mode) => { setMode(m); setError(null); setInfo(null); setUnconfirmed(false); setConfirm(""); };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null); setInfo(null); setUnconfirmed(false);
     const parsed = mode === "signin" ? signInSchema.safeParse({ email, password })
-      : mode === "signup" ? signUpSchema.safeParse({ email, password })
+      : mode === "signup" ? signUpFormSchema.safeParse({ email, password, confirm })
       : emailSchema.safeParse(email);
     const msg = firstError(parsed);
     if (msg) { setError(msg); return; }
@@ -57,9 +58,15 @@ function AuthPage() {
         }
         await navigate({ to, replace: true });
       } else if (mode === "signup") {
-        await signUpFn({ data: { email: email.trim(), password } });
+        const res = await signUpFn({ data: { email: email.trim(), password } });
+        if (res.user) {
+          // Email confirmation is switched off on this server: the account is ready and this browser is signed in.
+          qc.setQueryData(sessionQuery.queryKey, res.user);
+          await navigate({ to, replace: true });
+          return;
+        }
         setInfo("Check your inbox: we sent a link to confirm your email. Your wallet with $10,000 demo cash is created the first time you sign in after confirming.");
-        setPassword("");
+        setPassword(""); setConfirm("");
       } else {
         await requestPasswordResetFn({ data: { email: email.trim() } });
         setInfo("If an account exists for this email, a reset link is on its way.");
@@ -100,7 +107,12 @@ function AuthPage() {
         {mode !== "forgot" && (
           <AuthField id="password" label="Password" type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
         )}
-        {mode === "signup" && <p className="text-xs text-muted-foreground">At least 8 characters. Passwords found in known data leaks are refused.</p>}
+        {mode === "signup" && (
+          <>
+            <AuthField id="confirm" label="Repeat password" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            <p className="text-xs text-muted-foreground">8 to 72 characters. Keep it safe: there is no email recovery yet.</p>
+          </>
+        )}
         <FormMessage error={error} info={info} />
         {unconfirmed && <button type="button" onClick={resend} disabled={busy} className="text-sm font-semibold text-primary">Resend confirmation email</button>}
         <button type="submit" disabled={busy} className="w-full rounded-xl bg-primary py-3.5 font-bold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60">
