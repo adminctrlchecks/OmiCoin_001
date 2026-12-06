@@ -3,16 +3,20 @@
 Status: **PLAN ONLY. Nothing has been changed on the server, GitHub or DNS.** Every step that touches the VPS, GitHub or DNS waits for explicit approval.
 Written against: the Git-to-server standard, the AI release protocol, and the existing-server summary supplied in the brief. Where the Laravel helper does not apply, the same principles are kept: Git to server, exact SHA, own resources, gates, rollback, no secrets in output.
 
-## 0. Decisions needed from you (with my recommendation)
+## 0. Decisions
+
+**Recorded answers (2026-12-06):** D1 = Docker Compose, Omicoin only (agreed). D4 = sign-up emails set aside for now (no SMTP chosen). D6 = domain omicoin.org is registered at Hostinger; you manage DNS there and will create the records yourself. D2, D3, D5, D7 and D8: D8 (push) approved and done; D2, D3, D5 and D7 still follow my recommendations below until you say otherwise, and **`0006` is not written until you approve it**.
+
+**Consequence of D4:** GoTrue keeps email confirmation ON (project rule), so until an SMTP provider is configured **no new user can confirm an account**. Gate 4 (end-to-end sign-up) stays blocked; the platform can still be deployed and tested with temporary confirmed accounts, but it should not be announced publicly.
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
 | D1 | Backend services (DB + auth + REST) | **(a)** native binaries + systemd; **(b)** Docker Compose, Omicoin only | **(b)**, see section 3 |
 | D2 | Node 22.12+ for the app (`@tanstack/react-start` requires it) | system-wide upgrade vs Node 22 under the deploy user only | Deploy user only (no change to `orixs-web`) |
 | D3 | Where to build | laptop then ship the build; or the server from the exact SHA | Server, from the exact SHA (see section 4) |
-| D4 | SMTP provider and sender domain for sign-up emails | not chosen | **Needed from you.** I will not invent one |
+| D4 | SMTP provider and sender domain for sign-up emails | set aside by you | Decide later; sign-up is blocked until then |
 | D5 | Tighten grants in a new migration `0006` (revoke `service_role` EXECUTE on `ledger_append`) | yes / no | Yes, before production (section 2) |
-| D6 | DNS provider | not stated | **Needed from you** (who hosts DNS for omicoin.org) |
+| D6 | DNS | Hostinger (you hold the domain) | You create the A records in hPanel when I give you the server IP |
 | D7 | `www.omicoin.org` | redirect to apex / not used | Redirect to apex |
 | D8 | Push the local commit to GitHub now | yes / no | Yes, after you read this plan |
 
@@ -116,7 +120,7 @@ The env files are listed by **variable name only** in reports. Passwords and the
 
 ## 8. Nginx, TLS and DNS
 
-- **DNS (you do this at the provider, D6):** `A  omicoin.org -> <server public IPv4>` and `A  www.omicoin.org -> <same>` (or CNAME to the apex). The audit shows whether the names already resolve here.
+- **DNS (you do this in Hostinger hPanel > Domains > DNS zone, D6):** `A  omicoin.org -> <server public IPv4>` and `A  www.omicoin.org -> <same>` (or CNAME to the apex). The audit shows whether the names already resolve here.
 - **TLS:** the audit lists how the existing sites reference certificates (`ssl_certificate` paths, certbot presence). I will use the same method; I will not assume Let's Encrypt until the audit confirms it.
 - **New server block** `/etc/nginx/sites-available/omicoin.org` (symlinked into `sites-enabled`), same-origin gateway like `docker/nginx.conf`:
 
@@ -152,9 +156,9 @@ No CORS headers (same-origin), unlike local. Test with `sudo nginx -t`, then `su
 
 ## 9. Services
 
-- **Compose (option b):** a production file `docker/docker-compose.prod.yml` (to be written after you pick D1): no Mailpit, no gateway; pinned image versions; every port bound to `127.0.0.1`; `mem_limit` on each container; `restart: unless-stopped`; json-file log rotation; real SMTP (`GOTRUE_SMTP_*` from your D4 answer); `GOTRUE_SITE_URL` and `API_EXTERNAL_URL` = `https://omicoin.org`; `GOTRUE_MAILER_AUTOCONFIRM=false`, anonymous sign-in off, as local. Data in a named volume.
+- **Compose (option b, written and validated locally):** [docker-compose.prod.yml](docker-compose.prod.yml), started with `docker compose -f deploy/docker-compose.prod.yml --env-file /etc/omicoin/backend.env up -d`: no Mailpit, no gateway; pinned image versions; every port bound to `127.0.0.1`; `mem_limit` on each container; `restart: unless-stopped`; json-file log rotation; real SMTP (`GOTRUE_SMTP_*` from your D4 answer); `GOTRUE_SITE_URL` and `API_EXTERNAL_URL` = `https://omicoin.org`; `GOTRUE_MAILER_AUTOCONFIRM=false`, anonymous sign-in off, as local. Data in a named volume.
 - **PM2:** one entry `omicoin-web` (cwd `/var/www/omicoin`, port 3012). `pm2 save` only after confirming the saved list still contains the existing apps unchanged.
-- **Scheduled jobs:** (1) nightly `pg_dump -Fc` to `/var/backups/omicoin` with 14-day retention; (2) daily integrity check via `psql` calling `record_integrity_check('scheduled')`. Both run as the deploy user's crontab; no other cron is touched.
+- **Scheduled jobs:** (1) nightly `pg_dump -Fc` to `/var/backups/omicoin` with 14-day retention; (2) daily integrity check via [integrity-check.sh](integrity-check.sh) (calls `record_integrity_check('scheduled')`). Scripts: [backup.sh](backup.sh), [migrate.sh](migrate.sh) (manifest-gated, backs up first), [migration-manifest.txt](migration-manifest.txt) (full sha256). `migrate.sh` was tested locally: clean run, tampered file refused, unlisted file refused. Both run as the deploy user's crontab; no other cron is touched.
 
 ## 10. Phase C commands (run only after approval of each step)
 
@@ -189,6 +193,6 @@ Never: reboot, `git reset --hard`, blanket migration rollback, cache flushes, re
 
 ## 13. Open items before Phase C
 
-- Your answers to D1–D8 above (especially D4 SMTP and D6 DNS provider).
+- Your approval or changes for D2, D3, D5 (migration `0006`) and D7.
 - The audit output from `deploy/vps_readonly_audit_omicoin.sh` (it also records the baseline latency of the existing sites).
 - Approval to push the local commit to GitHub.
