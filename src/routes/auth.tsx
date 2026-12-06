@@ -1,6 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { requestPasswordResetFn, resendConfirmationFn, signInFn, signUpFn } from "@/server/auth-fns";
+import { sessionQuery } from "@/lib/session";
+import { useSession } from "@/hooks/use-session";
 import { AuthField, FormMessage } from "@/components/site/AuthField";
 import { CoinLogo } from "@/components/site/CoinLogo";
 import { emailSchema, firstError, friendlyAuthError, signInSchema, signUpSchema } from "@/lib/auth";
@@ -19,6 +22,8 @@ export const Route = createFileRoute("/auth")({
 function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { user: signedIn } = useSession();
   const to = search.redirect ?? "/account";
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
@@ -28,9 +33,7 @@ function AuthPage() {
   const [info, setInfo] = useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = useState(false);
 
-  useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => { if (data.session) void navigate({ to, replace: true }); });
-  }, [navigate, to]);
+  useEffect(() => { if (signedIn) void navigate({ to, replace: true }); }, [signedIn, navigate, to]);
 
   const switchTo = (m: Mode) => { setMode(m); setError(null); setInfo(null); setUnconfirmed(false); };
 
@@ -45,18 +48,20 @@ function AuthPage() {
     setBusy(true);
     try {
       if (mode === "signin") {
-        const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (err) { setError(friendlyAuthError(err)); setUnconfirmed(err.message.toLowerCase().includes("not confirmed")); return; }
+        try {
+          const user = await signInFn({ data: { email: email.trim(), password } });
+          qc.setQueryData(sessionQuery.queryKey, user);
+        } catch (err) {
+          const m = (err as Error).message ?? "";
+          setError(friendlyAuthError(err as Error)); setUnconfirmed(m.includes("EMAIL_NOT_CONFIRMED")); return;
+        }
         await navigate({ to, replace: true });
       } else if (mode === "signup") {
-        const { data, error: err } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin + to } });
-        if (err) { setError(friendlyAuthError(err)); return; }
-        if (data.session) { await navigate({ to, replace: true }); return; }
+        await signUpFn({ data: { email: email.trim(), password } });
         setInfo("Check your inbox: we sent a link to confirm your email. Your wallet with $10,000 demo cash is created the first time you sign in after confirming.");
         setPassword("");
       } else {
-        const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
-        if (err) { setError(friendlyAuthError(err)); return; }
+        await requestPasswordResetFn({ data: { email: email.trim() } });
         setInfo("If an account exists for this email, a reset link is on its way.");
       }
     } catch (err) {
@@ -66,9 +71,11 @@ function AuthPage() {
 
   async function resend() {
     setBusy(true);
-    const { error: err } = await supabase.auth.resend({ type: "signup", email: email.trim(), options: { emailRedirectTo: window.location.origin + to } });
+    try {
+      await resendConfirmationFn({ data: { email: email.trim() } });
+      setError(null); setUnconfirmed(false); setInfo("If that address has an unconfirmed account, we sent a new confirmation link.");
+    } catch (err) { setError(friendlyAuthError(err as Error)); }
     setBusy(false);
-    if (err) setError(friendlyAuthError(err)); else { setError(null); setUnconfirmed(false); setInfo("We sent a new confirmation link."); }
   }
 
   const title = mode === "signin" ? "Sign in" : mode === "signup" ? "Create your account" : "Reset your password";

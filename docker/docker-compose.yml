@@ -1,97 +1,30 @@
-# Local Omicoin backend: a small Supabase-compatible stack (Postgres + Auth + REST API + gateway + mail catcher).
-# Start:  docker compose --env-file .env up -d      (run from this folder, after `node gen-keys.mjs`)
-# The web app talks to the gateway at http://localhost:${GATEWAY_PORT} exactly like it talks to the hosted backend.
-name: omicoin-local
+# Local Omicoin database for development and tests: plain PostgreSQL 16, nothing else.
+# Start:  docker compose -f docker/docker-compose.yml up -d     (from the repo root)
+# The first start runs the SAME role/database bootstrap SQL as the server (deploy/native/*.sql).
+# Dev-only passwords below are throwaway values for 127.0.0.1; the real server uses generated secrets.
+name: omicoin-local-pg
 
 services:
   db:
-    image: supabase/postgres:15.8.1.060
-    container_name: omicoin-db
+    image: postgres:16
+    container_name: omicoin-pg
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${DB_PORT}:5432"
+      - "127.0.0.1:54322:5432"
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: dev-superuser-only
       POSTGRES_DB: postgres
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_EXP: 3600
+      OMI_OWNER_PASSWORD: dev-owner-password
+      OMI_APP_PASSWORD: dev-app-password
     volumes:
-      - omicoin-db-data:/var/lib/postgresql/data
-      - ./init/99-roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
-      - ./init/99-jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:ro
+      - omicoin-pg-data:/var/lib/postgresql/data
+      - ../deploy/native:/native:ro
+      - ./pg-init/10-omicoin.sh:/docker-entrypoint-initdb.d/10-omicoin.sh:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "omicoin"]
       interval: 5s
       timeout: 5s
       retries: 20
 
-  auth:
-    image: supabase/gotrue:v2.199.0
-    container_name: omicoin-auth
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      GOTRUE_API_HOST: 0.0.0.0
-      GOTRUE_API_PORT: 9999
-      API_EXTERNAL_URL: http://localhost:${GATEWAY_PORT}
-      GOTRUE_DB_DRIVER: postgres
-      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
-      GOTRUE_SITE_URL: ${SITE_URL}
-      GOTRUE_URI_ALLOW_LIST: ${SITE_URL},${SITE_URL}/**
-      GOTRUE_DISABLE_SIGNUP: "false"
-      GOTRUE_JWT_ADMIN_ROLES: service_role
-      GOTRUE_JWT_AUD: authenticated
-      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
-      GOTRUE_JWT_EXP: 3600
-      GOTRUE_JWT_SECRET: ${JWT_SECRET}
-      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
-      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"   # no guest sign-in (matches the project rules)
-      GOTRUE_MAILER_AUTOCONFIRM: "false"                 # email confirmation stays ON; read the mail in Mailpit
-      GOTRUE_SMTP_ADMIN_EMAIL: admin@omicoin.local
-      GOTRUE_SMTP_HOST: mail
-      GOTRUE_SMTP_PORT: 1025
-      GOTRUE_SMTP_SENDER_NAME: Omicoin (local)
-      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
-      GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
-      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
-      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
-
-  rest:
-    image: postgrest/postgrest:v14.18
-    container_name: omicoin-rest
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
-      PGRST_DB_SCHEMAS: public
-      PGRST_DB_ANON_ROLE: anon
-      PGRST_JWT_SECRET: ${JWT_SECRET}
-      PGRST_DB_USE_LEGACY_GUCS: "false"
-      PGRST_APP_SETTINGS_JWT_SECRET: ${JWT_SECRET}
-      PGRST_APP_SETTINGS_JWT_EXP: 3600
-
-  mail:
-    image: axllent/mailpit:v1.34
-    container_name: omicoin-mail
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${MAIL_UI_PORT}:8025"   # open this to read confirmation / reset emails
-
-  gateway:
-    image: nginx:1.27-alpine
-    container_name: omicoin-gateway
-    restart: unless-stopped
-    depends_on:
-      - auth
-      - rest
-    ports:
-      - "127.0.0.1:${GATEWAY_PORT}:80"
-    volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
-
 volumes:
-  omicoin-db-data:
+  omicoin-pg-data:

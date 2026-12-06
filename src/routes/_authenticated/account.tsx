@@ -2,7 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { getProfileFn, isAdminFn, updateDisplayNameFn } from "@/server/data-fns";
+import { signOutFn } from "@/server/auth-fns";
 import { PageHead } from "@/components/site/SiteLayout";
 import { CopyButton } from "@/components/site/TxTable";
 import { AuthField, FormMessage } from "@/components/site/AuthField";
@@ -26,23 +27,16 @@ function Account() {
 
   const profile = useQuery({
     queryKey: ["profile", user.id],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle();
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => getProfileFn(),
   });
   const isAdmin = useQuery({
     queryKey: ["is-admin", user.id],
-    queryFn: async () => (await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" })).data === true,
+    queryFn: () => isAdminFn(),
   });
   useEffect(() => { if (profile.data?.display_name) setName(profile.data.display_name); }, [profile.data]);
 
   const save = useMutation({
-    mutationFn: async (v: string) => {
-      const { error } = await supabase.from("profiles").update({ display_name: v }).eq("user_id", user.id);
-      if (error) throw error;
-    },
+    mutationFn: async (v: string) => { await updateDisplayNameFn({ data: { displayName: v } }); },
     onSuccess: () => { toast.success("Display name saved"); void qc.invalidateQueries({ queryKey: ["profile"] }); },
     onError: () => setErr("Could not save your display name. Try again."),
   });
@@ -51,7 +45,7 @@ function Account() {
     markManualSignOut();
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
+    await signOutFn();
     await navigate({ to: "/auth", replace: true });
   }
 

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { adminRpcFn, listAuditFn, listPriceVersionsFn, type AdminFn } from "@/server/data-fns";
 import { configQuery, integrityQuery, statsQuery } from "@/lib/omi-queries";
 import { PriceChart } from "@/components/site/PriceChart";
 import { num, parseScaled, pct, short, usd } from "@/lib/omi";
@@ -9,12 +9,6 @@ const input = "w-full min-w-0 rounded-lg border bg-background px-3 py-2";
 const btn = "rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50";
 const dangerBtn = "rounded-full bg-sell px-5 py-2 text-sm font-semibold text-white disabled:opacity-50";
 const CHANGE_CONFIRM_PCT = 20; // price moves above this need a typed confirmation
-
-// Loosely typed access for the few tables/functions that are not in the generated types.
-type Loose = {
-  from: (t: string) => { select: (c: string) => { order: (c: string, o: { ascending: boolean }) => { limit: (n: number) => Promise<{ data: unknown[] | null; error: { message: string } | null }> } } };
-};
-const loose = supabase as unknown as Loose;
 
 function Card({ title, children, hint }: { title: string; children: ReactNode; hint?: string }) {
   return (
@@ -45,9 +39,8 @@ function useAdminCall<T extends unknown[]>(run: (...a: T) => Promise<unknown>, i
   return { go: (...a: T) => { setMsg(null); m.mutate(a); }, pending: m.isPending, msg, clear: () => setMsg(null) };
 }
 
-async function rpc(fn: string, args: Record<string, unknown>) {
-  const { error } = await (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<{ error: { message: string } | null }>)(fn, args);
-  if (error) throw new Error(error.message);
+async function rpc(fn: AdminFn, args: Record<string, unknown>) {
+  return adminRpcFn({ data: { fn, args } });
 }
 
 export interface PriceRow { id: number; price_cents: number; fee_bps: number; effective_from: string; reason: string | null }
@@ -58,11 +51,7 @@ export function OverviewPanel() {
   const stats = useQuery(statsQuery);
   const admin = useQuery({
     queryKey: ["admin_stats"],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("admin_stats");
-      if (error) throw error;
-      return data as unknown as { tx_24h: number; omi_volume_24h: number; cash_volume_24h_cents: number; fees_24h_cents: number; active_wallets_24h: number; wallets: number; frozen_wallets: number };
-    },
+    queryFn: async () => (await rpc("admin_stats", {})) as unknown as { tx_24h: number; omi_volume_24h: number; cash_volume_24h_cents: number; fees_24h_cents: number; active_wallets_24h: number; wallets: number; frozen_wallets: number },
     refetchInterval: 5000,
   });
   const integrity = useQuery(integrityQuery);
@@ -92,11 +81,7 @@ export function OverviewPanel() {
 export function PricePanel() {
   const prices = useQuery({
     queryKey: ["price_versions"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("price_versions").select("*").order("id", { ascending: false }).limit(50);
-      if (error) throw error;
-      return data as PriceRow[];
-    },
+    queryFn: async () => (await listPriceVersionsFn({ data: { limit: 50 } })) as unknown as PriceRow[],
   });
   const current = prices.data?.[0];
   const [price, setPrice] = useState("");
@@ -247,11 +232,7 @@ export function WalletsPanel() {
   const [reason, setReason] = useState("");
   const list = useQuery({
     queryKey: ["admin_wallets", search],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("admin_wallets", { p_search: search, p_limit: 50 });
-      if (error) throw error;
-      return (data ?? []) as unknown as AdminWallet[];
-    },
+    queryFn: async () => ((await rpc("admin_wallets", { p_search: search, p_limit: 50 })) ?? []) as unknown as AdminWallet[],
   });
   const call = useAdminCall(
     (address: string, frozen: boolean) => rpc("set_wallet_frozen", { p_address: address, p_frozen: frozen, p_reason: reason.trim() }),
@@ -299,11 +280,7 @@ export function AuditPanel() {
   const [filter, setFilter] = useState("");
   const rows = useQuery({
     queryKey: ["audit_log"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("audit_log").select("*").order("id", { ascending: false }).limit(200);
-      if (error) throw error;
-      return data as unknown as AuditRow[];
-    },
+    queryFn: async () => (await listAuditFn({ data: { limit: 200 } })) as unknown as AuditRow[],
     refetchInterval: 5000,
   });
   const actions = [...new Set((rows.data ?? []).map((r) => r.action))].sort();

@@ -1,8 +1,10 @@
-// Step 4 acceptance against the LOCAL Docker stack: 50+ truly concurrent trades from several
+// Step 4 acceptance against the LOCAL Docker database: 50+ truly concurrent trades from several
 // temporary confirmed accounts, plus idempotency, stale-price and failure checks.
+// Trades go through the same transaction contract the web server uses (SET LOCAL ROLE authenticated +
+// the verified user id), over a pool of real connections as the low-privilege omicoin_app login.
 //
 // Run:  node src/test/step4-concurrency.mjs
-// Needs: docker stack up (docker/), .env from docker/gen-keys.mjs, Node 20+.
+// Needs: docker compose -f docker/docker-compose.yml up -d, DATABASE_URL in .env, Node 20+.
 //
 // Safety: it appends real rows to the ledger, so it ALWAYS finishes with a guarded tail-only cleanup
 // in one transaction. The cleanup aborts (and removes nothing) unless
@@ -10,7 +12,8 @@
 //   2. the original rows hash (md5 of their text) to exactly what was recorded before the run.
 // After cleanup it re-checks that the original rows, treasury and chain are byte-for-byte unchanged.
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID, randomBytes } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import postgres from "postgres";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -18,29 +21,34 @@ const env = Object.fromEntries(
   readFileSync(fileURLToPath(new URL("../../.env", import.meta.url)), "utf8")
     .split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).replace(/^"|"$/g, "")]),
 );
-const URL_ = env.SUPABASE_URL, ANON = env.SUPABASE_PUBLISHABLE_KEY, SERVICE = env.SUPABASE_SERVICE_ROLE_KEY;
-if (!URL_ || !ANON || !SERVICE) throw new Error("Missing SUPABASE_URL / keys in .env");
+if (!env.DATABASE_URL) throw new Error("Missing DATABASE_URL in .env");
+const pool = postgres(env.DATABASE_URL, { max: 25, onnotice: () => {}, types: { bigint: { to: 20, from: [20], parse: Number, serialize: String } } });
 
 const USERS = 6, WAVE_A = 50, UUID = /^[0-9a-f-]{36}$/;
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  " + detail : ""}`); };
 
 function psql(sql) {
-  return execFileSync("docker", ["exec", "-i", "omicoin-db", "psql", "-U", "postgres", "-d", "postgres", "-At", "-v", "ON_ERROR_STOP=1", "-q"], { input: sql, encoding: "utf8" }).trim();
+  return execFileSync("docker", ["exec", "-i", "omicoin-pg", "psql", "-U", "postgres", "-d", "omicoin", "-At", "-v", "ON_ERROR_STOP=1", "-q"], { input: sql, encoding: "utf8" }).trim();
 }
 const q1 = (sql) => psql(sql).split("\n").pop();
 
-async function api(path, { method = "POST", token, key = ANON, body } = {}) {
-  const res = await fetch(URL_ + path, {
-    method, headers: { apikey: key, Authorization: `Bearer ${token ?? key}`, "Content-Type": "application/json" },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  const text = await res.text();
-  let json; try { json = JSON.parse(text); } catch { json = text; }
-  return { status: res.status, json };
+// Same contract as src/server/db.server.ts asRole(): one transaction, signed-in role, verified user id.
+async function rpc(fn, args, user) {
+  const names = Object.keys(args);
+  const call = `public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(", ")})`;
+  try {
+    const json = await pool.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE authenticated");
+      await tx.unsafe("SET LOCAL statement_timeout = '8s'");
+      await tx.unsafe("SET LOCAL lock_timeout = '8s'");
+      await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, role: "authenticated" })}, true)`;
+      return (await tx.unsafe(`select ${call} as r`, names.map((n) => args[n])))[0].r;
+    });
+    return { status: 200, json };
+  } catch (e) { return { status: 400, json: { message: e.message } }; }
 }
-const rpc = (fn, args, token) => api(`/rest/v1/rpc/${fn}`, { token, body: args });
-const trade = (u, type, amount, pv, key = randomUUID()) => rpc("execute_trade", { p_type: type, p_amount: amount, p_price_version_id: pv, p_idempotency_key: key }, u.token);
+const trade = (u, type, amount, pv, key = randomUUID()) => rpc("execute_trade", { p_type: type, p_amount: amount, p_price_version_id: pv, p_idempotency_key: key }, u);
 
 // ---- snapshot of everything the test must leave untouched ----
 const snap = (() => {
@@ -95,7 +103,7 @@ BEGIN
   RAISE NOTICE 'removed % test rows', deleted;
 END $$;
 COMMIT;`);
-  for (const id of ids) await api(`/auth/v1/admin/users/${id}`, { method: "DELETE", key: SERVICE });
+  psql(`delete from auth.users where id in (${list})`);
   const after = {
     count: Number(q1("select count(*) from public.ledger")),
     hash: q1("select md5(string_agg(t::text, '|' order by idx)) from public.ledger t"),
@@ -115,14 +123,9 @@ try {
   // ---- temporary confirmed accounts, each with its own wallet ----
   const stamp = Date.now();
   for (let i = 0; i < USERS; i++) {
-    const email = `conc-${stamp}-${i}@omicoin.test`, password = `Tmp-${randomBytes(9).toString("hex")}-Aa1!`;
-    const made = await api("/auth/v1/admin/users", { key: SERVICE, body: { email, password, email_confirm: true } });
-    if (made.status >= 300) throw new Error(`Could not create temp user: ${JSON.stringify(made.json)}`);
-    const id = made.json.id; users.push({ id, token: "" });
-    const login = await api("/auth/v1/token?grant_type=password", { body: { email, password } });
-    if (!login.json.access_token) throw new Error("Temp user could not sign in");
-    users[i].token = login.json.access_token;
-    const w = await rpc("create_wallet", {}, users[i].token);
+    const id = randomUUID(); users.push({ id });
+    psql(`insert into auth.users (id, email, encrypted_password, email_confirmed_at) values ('${id}', 'conc-${stamp}-${i}@omicoin.test', 'not-a-login', now())`);
+    const w = await rpc("create_wallet", {}, users[i]);
     if (w.status >= 300) throw new Error(`create_wallet failed: ${JSON.stringify(w.json)}`);
   }
   check(`created ${USERS} temporary confirmed accounts with wallets`, users.length === USERS);
@@ -195,6 +198,7 @@ try {
   try { await cleanup(); } catch (e) { check("cleanup completed", false, String(e.message ?? e)); console.error("\nCleanup did NOT complete. Nothing was removed. Inspect before re-running.\n"); }
 }
 
+await pool.end();
 const failed = results.filter((r) => !r.ok).length;
 console.log(`\n${results.length - failed}/${results.length} checks passed${failed ? `, ${failed} FAILED` : ""}.`);
 process.exit(failed ? 1 : 0);

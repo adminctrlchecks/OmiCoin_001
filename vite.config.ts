@@ -6,7 +6,7 @@ import tsConfigPaths from "vite-tsconfig-paths";
 import { nitro } from "nitro/vite";
 
 export default defineConfig(({ mode }) => {
-  // Make server-only settings from .env (for example SUPABASE_SERVICE_ROLE_KEY) visible to
+  // Make server-only settings from .env (for example DATABASE_URL) visible to
   // server code through process.env while developing. Real environment variables win.
   for (const [key, value] of Object.entries(loadEnv(mode, process.cwd(), ""))) {
     if (process.env[key] === undefined) process.env[key] = value;

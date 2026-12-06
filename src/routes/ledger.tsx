@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Search, ShieldCheck, ShieldAlert } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { listLedgerFn, verifyLedgerFn } from "@/server/data-fns";
 import { PageHead } from "@/components/site/SiteLayout";
 import { TxTable } from "@/components/site/TxTable";
 import { integrityQuery, ledgerQuery, statsQuery, type VerifyResult } from "@/lib/omi-queries";
@@ -51,18 +51,15 @@ function Ledger() {
   const rows = useQuery(ledgerQuery(filters));
   const verify = useMutation({
     mutationFn: async () => {
-      const { data, error } = await supabase.rpc("verify_ledger");
-      if (error) throw error;
-      return data as unknown as VerifyResult;
+      return (await verifyLedgerFn()) as unknown as VerifyResult;
     },
   });
   const integrity = useQuery(integrityQuery);
   const lastCheck = integrity.data?.[0];
   const local = useMutation({
     mutationFn: async (): Promise<ChainResult> => {
-      const { data, error } = await supabase.from("ledger").select("*").order("idx", { ascending: false }).limit(100);
-      if (error) throw error;
-      return verifyRows((data as LedgerRow[]).reverse());
+      const data = await listLedgerFn({ data: { limit: 100 } });
+      return verifyRows([...data].reverse());
     },
   });
   const active: Filter = search.type ?? "ALL";

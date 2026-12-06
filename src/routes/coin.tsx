@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { listPriceVersionsFn } from "@/server/data-fns";
 import { PageHead } from "@/components/site/SiteLayout";
 import { PriceChart } from "@/components/site/PriceChart";
 import { configQuery, statsQuery } from "@/lib/omi-queries";
@@ -24,11 +24,7 @@ function Coin() {
   const { data: s } = useSuspenseQuery(statsQuery);
   const history = useQuery({
     queryKey: ["price_versions_public"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("price_versions").select("id,price_cents,fee_bps,effective_from").order("id", { ascending: false }).limit(50);
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => listPriceVersionsFn({ data: { limit: 50 } }),
     refetchInterval: 10_000,
   });
   const facts: [string, string][] = [

@@ -12,16 +12,14 @@ export function firstError(r: { success: boolean; error?: z.ZodError }): string 
   return r.success ? null : (r.error?.issues[0]?.message ?? "Check your input.");
 }
 
-// Turns auth errors into plain, friendly sentences.
-export function friendlyAuthError(e: { message?: string | undefined; status?: number | undefined; code?: string | undefined } | null | undefined): string {
+// Turns sign-in errors (codes thrown by the server functions) into plain, friendly sentences.
+export function friendlyAuthError(e: { message?: string | undefined } | null | undefined): string {
   const m = (e?.message ?? "").toLowerCase();
-  if (e?.status === 429 || m.includes("rate limit") || m.includes("too many")) return "Too many attempts. Please wait a minute and try again.";
-  if (m.includes("invalid login credentials")) return "That email and password don't match. Try again or reset your password.";
-  if (m.includes("email not confirmed")) return "Please confirm your email first. Check your inbox for the link.";
-  if (m.includes("already registered") || m.includes("already exists")) return "An account with this email already exists. Sign in instead.";
-  if (m.includes("pwned") || m.includes("weak") || m.includes("known to be")) return "This password has appeared in a data leak. Please choose a different one.";
-  if (m.includes("same") && m.includes("password")) return "Choose a password different from your current one.";
-  if (m.includes("session") || m.includes("jwt") || m.includes("expired")) return "Your session expired. Please sign in again.";
+  if (m.includes("rate_limited")) return "Too many attempts. Please wait a few minutes and try again.";
+  if (m.includes("invalid_credentials")) return "That email and password don't match. Try again or reset your password.";
+  if (m.includes("email_not_confirmed")) return "Please confirm your email first. Check your inbox for the link.";
+  if (m.includes("token_invalid")) return "This link has expired or was already used. Request a new one.";
+  if (m.includes("unauthenticated")) return "Your session expired. Please sign in again.";
   if (m.includes("fetch") || m.includes("network")) return "Can't reach the server. Check your connection and try again.";
   return "Something went wrong. Please try again.";
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { executeTradeFn, getQuoteFn } from "@/server/data-fns";
 import type { LedgerRow } from "./omi";
 import {
   executionResultSchema, pendingOrderSchema, quoteIsFresh, quoteResultSchema, tradeMessage,
@@ -18,8 +18,8 @@ export function useTrade(type: "BUY" | "SELL", amount: number, valid: boolean, u
   const quote = useQuery({
     queryKey: quoteKey,
     queryFn: async () => {
-      const { data, error: e } = await supabase.rpc("get_quote", { p_type: type, p_amount: amount });
-      if (e) throw new Error("The quote couldn't be loaded. Please try again.");
+      let data: unknown;
+      try { data = await getQuoteFn({ data: { type, amount } }); } catch { throw new Error("The quote couldn't be loaded. Please try again."); }
       return quoteResultSchema.parse(data);
     },
     enabled: valid, staleTime: 20_000, refetchInterval: 25_000,
@@ -48,11 +48,9 @@ export function useTrade(type: "BUY" | "SELL", amount: number, valid: boolean, u
 
   const execute = useMutation({
     mutationFn: async (order: PendingOrder) => {
-      const { data, error: e } = await supabase.rpc("execute_trade", {
-        p_type: order.type, p_amount: order.amount, p_price_version_id: order.priceVersionId,
-        p_idempotency_key: order.idempotencyKey,
-      });
-      if (e) throw e;
+      const data = await executeTradeFn({ data: {
+        type: order.type, amount: order.amount, priceVersionId: order.priceVersionId, idempotencyKey: order.idempotencyKey,
+      } });
       return executionResultSchema.parse(data);
     },
     onSuccess: (result, order) => {

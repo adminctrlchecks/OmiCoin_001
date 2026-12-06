@@ -1,16 +1,9 @@
-import { useEffect, useState } from "react";
-import type { User } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
+import { sessionQuery } from "@/lib/session";
 
 // Display-only session state (header, inline "sign in" prompts). Page access is enforced by the
-// _authenticated route gate and, for data, by the database functions themselves.
+// _authenticated route gate and, for data, by the server and database themselves.
 export function useSession() {
-  const [state, setState] = useState<{ user: User | null; ready: boolean }>({ user: null, ready: false });
-  useEffect(() => {
-    let alive = true;
-    void supabase.auth.getSession().then(({ data }) => { if (alive) setState({ user: data.session?.user ?? null, ready: true }); });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => { if (alive) setState({ user: s?.user ?? null, ready: true }); });
-    return () => { alive = false; sub.subscription.unsubscribe(); };
-  }, []);
-  return state;
+  const q = useQuery(sessionQuery);
+  return { user: q.data ?? null, ready: !q.isPending };
 }

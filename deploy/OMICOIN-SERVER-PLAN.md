@@ -1,202 +1,151 @@
-# Omicoin (omicoin.org) — server deployment plan
+# Omicoin: server plan (omicoin.org on the existing Hostinger VPS)
 
-Status: **PLAN ONLY. Nothing has been changed on the server, GitHub or DNS.** Every step that touches the VPS, GitHub or DNS waits for explicit approval.
-Written against: the Git-to-server standard, the AI release protocol, and the existing-server summary supplied in the brief. Where the Laravel helper does not apply, the same principles are kept: Git to server, exact SHA, own resources, gates, rollback, no secrets in output.
+Status: PLAN ONLY. Nothing below has been run on the server except the read-only audit, the creation of the `omicoin`
+account/group, the `/var/www/omicoin` folders (owner `omicoin`) and the DNS records. Every step that changes the server,
+GitHub or DNS is run by the owner, one block at a time, after approval.
 
-## 0. Decisions
+## 1. Hard rules
+- Omicoin is a NEW app beside the existing ones. Never change, redeploy, restart or overwrite an existing app; never reboot;
+  never touch `/var/www/dev`, `master`, `talent`, `africa`, `insurance`, `construction`, `orixs-web`, `orixs`, `woo-test`.
+- Never read or print `.env` values, passwords, keys or secret-bearing logs (variable NAMES only).
+- No `chmod -R 777`, no `git reset --hard`, no cache flushes, no blind retries. A failing check is reported, never hidden by
+  restarting services or clearing caches.
+- Omicoin gets its own directory, account, Postgres cluster, database, roles, env files, Nginx block, port, PM2 entry and domain.
+  Nothing is shared with another app's database, and the shared Postgres on 5432 is never touched.
+- Back up (`pg_dump`) before every migration run. Migrations run as a non-superuser from the approved manifest, never from app code.
+- Reload Nginx with `nginx -t` then `reload`, never `restart`.
 
-**Recorded answers (2026-12-06):** D1 = Docker Compose, Omicoin only (agreed). D4 = sign-up emails set aside for now (no SMTP chosen). D6 = domain omicoin.org is registered at Hostinger; you manage DNS there and will create the records yourself. D2, D3, D5, D7 and D8: D8 (push) approved and done; D2, D3, D5 and D7 still follow my recommendations below until you say otherwise, and **`0006` is not written until you approve it**.
+## 2. Decisions (recorded)
+| # | Decision | Value |
+| --- | --- | --- |
+| D1 | Domain / DNS | `omicoin.org` (+ `www` CNAME). Hostinger DNS, done: `A @ → 187.127.185.105`, `CNAME www → omicoin.org` |
+| D2 | Identity | real user + private group `omicoin` (UID 1001 / GID 1002), `/home/omicoin`, `/bin/bash`, password locked, SSH key login only, no sudo, no extra groups; separate from `kpyxal` in both directions. Done and verified |
+| D3 | Database | OWN PostgreSQL 16 cluster in `/var/www/omicoin/data/postgres`, `127.0.0.1:5433`, systemd unit `omicoin-postgres` (`User=omicoin`, `MemoryMax=1G`). The packaged default cluster and port 5432 are not touched |
+| D4 | No third-party backend | no Supabase, GoTrue or PostgREST. The Node server signs users in and is the only database client. No Docker on the server |
+| D5 | Sign-up email | SMTP provider deferred. Email confirmation stays ON, so public sign-up cannot complete until SMTP is set; `deploy/confirm-user.sh` confirms an account by hand |
+| D6 | Build | on the server from the exact commit, as `omicoin`, with its own pnpm and PM2 (pinned versions installed under `/home/omicoin`, asked before any download) |
+| D7 | Release model | reviewed local commit → GitHub → server fetches the exact SHA (read-only deploy key owned by `omicoin`, own SSH host alias) → gates |
+| D8 | Migration `0006` | included for the function review below; applied only after the owner approves the review |
 
-**Consequence of D4:** GoTrue keeps email confirmation ON (project rule), so until an SMTP provider is configured **no new user can confirm an account**. Gate 4 (end-to-end sign-up) stays blocked; the platform can still be deployed and tested with temporary confirmed accounts, but it should not be announced publicly.
-
-| # | Decision | Options | Recommendation |
-|---|---|---|---|
-| D1 | Backend services (DB + auth + REST) | **(a)** native binaries + systemd; **(b)** Docker Compose, Omicoin only | **(b)**, see section 3 |
-| D2 | Node 22.12+ for the app (`@tanstack/react-start` requires it) | system-wide upgrade vs Node 22 under the deploy user only | Deploy user only (no change to `orixs-web`) |
-| D3 | Where to build | laptop then ship the build; or the server from the exact SHA | Server, from the exact SHA (see section 4) |
-| D4 | SMTP provider and sender domain for sign-up emails | set aside by you | Decide later; sign-up is blocked until then |
-| D5 | Tighten grants in a new migration `0006` (revoke `service_role` EXECUTE on `ledger_append`) | yes / no | Yes, before production (section 2) |
-| D6 | DNS | Hostinger (you hold the domain) | You create the A records in hPanel when I give you the server IP |
-| D7 | `www.omicoin.org` | redirect to apex / not used | Redirect to apex |
-| D8 | Push the local commit to GitHub now | yes / no | Yes, after you read this plan |
-
-## 1. Release manifest (target declaration)
-
-| Field | Value |
-|---|---|
-| Application | omicoin (new; not any existing app) |
-| Local repository | `D:\Omicoin`, branch `main` |
-| Remote | `https://github.com/adminctrlchecks/OmiCoin_001.git` (empty; not yet pushed) |
-| Server path / URL | `/var/www/omicoin`, `https://omicoin.org` |
-| Candidate | local commit `ab641290e49d2aa95c33574e339d4e693fe36e1e` (plus a docs commit with this plan; the final SHA is recorded before deploy) |
-| Database | new, isolated; migrations `0000`–`0005` (manifest in section 5) |
-| Rollback | none yet (first deploy): stop and remove only Omicoin resources (section 10) |
-| Local gates already passed | typecheck clean; Vitest 30/30; `vite build` OK; Step 4 DB test and Step 9 DB test; 50-concurrency script 22/22; secret-leak scan of `.output` (no server secret in browser or server bundle) |
-
-## 2. Business-logic security review (the SECURITY DEFINER boundary)
-
-Taken from the running local database (same migrations as production). `search_path` shown as set on each function.
-
-| Function | Type | search_path | EXECUTE granted to | Note |
-|---|---|---|---|---|
-| `execute_trade` | DEFINER | public, extensions | authenticated, service_role | Moves money. Not callable by anon. Derives the user from `auth.uid()` |
-| `create_wallet` | DEFINER | public, extensions | authenticated, service_role | Not anon |
-| `set_price`, `set_trading`, `set_wallet_frozen`, `adjust_supply` | DEFINER | public | authenticated, service_role | Admin-only inside (`has_role`); tested: non-admin gets "Admins only." |
-| `admin_stats`, `admin_wallets`, `record_integrity_check` | DEFINER | public | authenticated, service_role | Admin-only inside; tested |
-| `has_role` | DEFINER | public | authenticated, service_role | Read-only |
-| `ledger_append` | DEFINER | public, extensions | **service_role only** | Writes the ledger. See finding F1 |
-| `handle_new_user` | DEFINER | public | service_role | Auth trigger; not callable by clients |
-| `get_quote`, `current_price`, `ledger_stats`, `verify_ledger` | DEFINER | public (+extensions) | **anon**, authenticated, service_role | Read-only; callable by anon by design |
-| `ledger_preimage`, `block_changes`, `ledger_block_changes` | invoker | public | PUBLIC | Pure helpers / trigger functions; no writes |
-
-**Result:** no function callable by `anon` moves money or changes the ledger. Every function has an explicit `search_path`.
-
-**Findings to decide**
-- **F1 (recommend fixing before production):** `service_role` can call `ledger_append` directly, so anyone holding the service-role key could append arbitrary ledger rows. The app does not need that key at runtime (the built server bundle does not reference it; confirmed by the local secret-leak scan, section 1), and `execute_trade` runs `ledger_append` as its owner. Proposed new migration `0006`: `REVOKE EXECUTE ON FUNCTION ledger_append(...) FROM service_role;` and **do not provision a service-role key to the web app at all**. Needs your approval because it adds a migration.
-- **F2:** `record_integrity_check` treats a `service_role` JWT claim as the scheduled-job identity. Scheduled runs will use `psql` on the server with the claim set for that one statement; no service-role key is issued.
-- **F3:** There is no per-IP sign-up limit in the app (no anonymous sign-in by design). Nginx rate limiting on `/auth/v1/` is added in section 8.
-
-## 3. Backend options (D1)
-
-| | (a) Native binaries + systemd | (b) Docker Compose (Omicoin only) |
-|---|---|---|
-| What runs | Postgres (new cluster), GoTrue binary, PostgREST binary | `supabase/postgres`, `supabase/gotrue`, `postgrest/postgrest` containers, same images as local |
-| RAM (estimate) | ~100–200 MB DB + ~40 MB GoTrue + ~30 MB PostgREST | ~350–500 MB total including the Docker daemon |
-| Host change | none beyond new users/services | installs Docker (daemon, containerd, iptables rules) on a host serving six production apps |
-| Main risks | GoTrue may not publish Linux binaries (unverified: it may be container-only, which would mean building from Go source); a bare Postgres needs a hand-written bootstrap for the Supabase-style roles, `auth.uid()` and an `extensions` schema, which I have **not yet proven**; shared-cluster option risks role-name collisions | Docker on a shared host (mitigated: bind only to 127.0.0.1, memory limits, log rotation, no `--network host`); about 450 MB more RAM |
-| Reproducibility | needs a new bootstrap and re-proof | identical to the local stack that all tests ran on |
-
-**Recommendation: (b).** The migrations, roles and `auth.uid()` come from the `supabase/postgres` image exactly as in local acceptance testing, and Omicoin gets its own Postgres in a container on `127.0.0.1:5433`, so the unknown Postgres on 5432 is never touched. If you do not want Docker on this host, the fallback is (a), but it needs one extra local gate first: prove a bare-Postgres bootstrap against a throwaway database with the real migrations and the full test suite.
-
-## 4. Build and runtime
-
-- **Runtime:** `node --env-file=/var/www/omicoin/.env .output/server/index.mjs` under PM2 (`omicoin-web`), `PORT=3012`, `HOST=127.0.0.1`. Nitro preset is `node-server` (confirmed in `.output/nitro.json`).
-- **Node:** needs `^20.19 || >=22.12` for Vite/Nitro and `>=22.12` for TanStack Start. Install Node 22 for the deploy user only (nvm or fnm under `$HOME`), and point the PM2 entry at that interpreter. The system Node used by `orixs-web` is not touched. Do not run `pm2 restart all`; only `pm2 start|reload omicoin-web`.
-- **Build on the server** from the exact SHA: `pnpm install --frozen-lockfile && pnpm build` with `NODE_OPTIONS=--max-old-space-size=2048` under `nice -n 10`. The server has no swap, so the audit must show at least ~3 GB available first. `VITE_*` values are baked in at this step and are public only: the site URL and the public anon key. **No service-role key and no JWT secret ever goes in a `VITE_*` variable or a browser-visible file.** The local secret-leak scan of the build output must be repeated on the server after the build (names/counts only).
-- **Runtime env names** (values created on the server, never printed): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`. Optional: `OMICOIN_CRON_SECRET`, `OMICOIN_CRON_SECRET_PREVIOUS` (unused unless a cron endpoint is added). The web app gets **no** `SUPABASE_SERVICE_ROLE_KEY`.
-- **Anon key:** a long-lived JWT with `role=anon`, signed with the server's `JWT_SECRET`. It is minted on the server by a one-line Node command that reads the secret from the env file and prints only the resulting public key.
-
-## 5. Migration manifest (approved list; nothing else may run)
-
-Order matters: `0001` reads `auth.users`, so GoTrue must have started once (it creates the `auth` schema) before any migration runs. The audit gate "auth.users exists" replaces the sleep loop used locally.
-
-| # | File | sha256 (first 16) |
-|---|---|---|
-| 0000 | `0000_migration.sql` | `5ca3acf5aceefcf9` |
-| 0001 | `0001_step2_security_treasury_prices_roles.sql` | `b7f04caffa5aa7e4` |
-| 0002 | `0002_step3_account_wallets.sql` | `6d17eb275f4a436f` |
-| 0003 | `0003_step4_quote_execute.sql` | `517a52bbccc83fed` |
-| 0004 | `0004_step4_serialize_retries_and_config.sql` | `7ac94065ece6d4e2` |
-| 0005 | `0005_step9_admin_controls_integrity.sql` | `afe03b8db647d4bd` |
-| 0006 | *(proposed, F1; requires your approval)* | not yet written |
-
-Rules: `pg_dump -Fc` backup before every run; run as the `postgres` role of the Omicoin container (not a cluster superuser: `supabase_admin` is the superuser and is not used); migrations are never run from app code; no blanket rollback. Recovery uses the backup after a migration-specific decision. `0000` inserts the genesis ledger row, so a migration run on a populated database is unsafe: never re-run a file already recorded in `public.schema_migrations`.
-
-## 6. Linux identity and layout (DECIDED: `omicoin` is its own account, set up like kpyxal but unprivileged)
-
-- **Account:** real user `omicoin`, private primary group `omicoin` (same name), home `/home/omicoin`, shell `/bin/bash`. Password locked. SSH login is **key-only** with the owner's own public key in `/home/omicoin/.ssh/authorized_keys` (`.ssh` 0700, file 0600). No private key is generated or printed for the owner, and kpyxal's keys are never reused.
-- **Role:** owns the Omicoin source, runs the Omicoin PM2 app (own `PM2_HOME=/home/omicoin/.pm2`) and the backend services, and holds the Omicoin GitHub read-only deploy key and SSH host alias in its own `~/.ssh`.
-- **No privileges:** no sudo, no root, not in `sudo`, `adm`, `docker` or any other group. It owns only `/var/www/omicoin` and its own services.
-- **Isolation:** `omicoin` is not in group `kpyxal`, `kpyxal` is not in group `omicoin`, `www-data` is not added; neither account can read the other's files or keys. Nginx only proxies to localhost ports and has no `root`/`alias` into Omicoin paths.
-- **Layout (all `omicoin:omicoin`):** `/var/www/omicoin` 0750; `app/` 0750 (Git checkout); `data/postgres/` 0700; `backups/` 0700; `run/` 0750 (socket, pid); `logs/` 0750; `env/` 0700 with env files 0600 (kept here instead of `/etc/omicoin` so `omicoin` owns everything it needs). Root-owned only: the systemd unit files and the Nginx server block.
-- **sudoers line for kpyxal (`kpyxal ALL=(omicoin) NOPASSWD: ALL`): OPTIONAL**, since direct SSH login exists. Only installed if the owner asks.
-- **Before anything is created:** the audit script checks that no user, group, directory, PM2 name, systemd unit, nginx file, Postgres database or role named `omicoin*` exists, and lists the UID/GID ranges in use. Creation commands (run as root, one block at a time) come after that output is reviewed.
-- **Audit run:** only `deploy/vps_readonly_audit_omicoin.sh` is copied to kpyxal's home; the repo is NOT cloned into kpyxal's home.
-- **Database layout:** own Postgres cluster in `data/postgres`, port 5433, systemd unit with `User=omicoin`; details once the GoTrue/PostgREST option (native or hybrid) is chosen.
-
-## 7. Secrets (created on the server; never printed)
-
-```bash
-umask 077
-install -d -m 0700 ~/omicoin-secrets
-openssl rand -hex 32  > ~/omicoin-secrets/jwt_secret          # JWT secret shared by GoTrue + PostgREST
-openssl rand -hex 24  > ~/omicoin-secrets/postgres_password
-# Build /var/www/omicoin/env/backend.env from these files with a here-doc that references them,
-# so the values go file-to-file and never to the terminal or this chat.
+## 3. Layout (all `omicoin:omicoin`)
 ```
-The env files are listed by **variable name only** in reports. Passwords and the JWT secret are never in the repo, shell history (use files, not command-line arguments), or logs.
-
-## 8. Nginx, TLS and DNS
-
-- **DNS (you do this in Hostinger hPanel > Domains > DNS zone, D6):** `A  omicoin.org -> <server public IPv4>` and `A  www.omicoin.org -> <same>` (or CNAME to the apex). The audit shows whether the names already resolve here.
-- **TLS:** the audit lists how the existing sites reference certificates (`ssl_certificate` paths, certbot presence). I will use the same method; I will not assume Let's Encrypt until the audit confirms it.
-- **New server block** `/etc/nginx/sites-available/omicoin.org` (symlinked into `sites-enabled`), same-origin gateway like `docker/nginx.conf`:
-
-```nginx
-limit_req_zone $binary_remote_addr zone=omicoin_auth:10m rate=10r/m;   # in http{} via conf.d/omicoin-ratelimit.conf
-
-server {
-  server_name omicoin.org www.omicoin.org;
-  # listen/ssl lines added after the TLS step; HTTP->HTTPS redirect; www -> apex redirect
-
-  location ^~ /auth/v1/admin  { return 403; }                     # never expose the admin API
-  location /auth/v1/ {                                            # GoTrue
-    limit_req zone=omicoin_auth burst=20 nodelay;
-    proxy_pass http://127.0.0.1:9999/;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-For $remote_addr;
-  }
-  location /rest/v1/ {                                            # PostgREST
-    proxy_pass http://127.0.0.1:3013/;
-    proxy_set_header Host $host;
-  }
-  location / {                                                    # Nitro under PM2
-    proxy_pass http://127.0.0.1:3012;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-For $remote_addr;
-  }
-  client_max_body_size 1m;
-}
+/var/www/omicoin            0750
+  app/                      0750   Git checkout (Nitro build)
+  data/postgres/            0700   PostgreSQL data directory
+  backups/                  0700   pg_dump backups
+  run/                      0750   PostgreSQL unix socket
+  logs/                     0750   PostgreSQL, app, integrity-check logs (rotated)
+  env/                      0700   db.env (migrations/backups), app.env (web server): files 0600, never printed
+/home/omicoin/.ssh          0700   authorized_keys 0600 (owner's key), deploy key 0600 + host alias
 ```
-No CORS headers (same-origin), unlike local. Test with `sudo nginx -t`, then `sudo systemctl reload nginx`. **Never restart.** Ports 3012, 3013 and 9999 are proposals; the audit confirms they are free, and 5433 is used for the Omicoin Postgres container on loopback.
+Root-owned only: `/etc/systemd/system/omicoin-postgres.service` and the Nginx server block. Nothing under `data/`, `backups/`,
+`run/` or `env/` is ever served: Nginx only proxies to a localhost port and has no `root` or `alias` into these folders.
+Note: `/var/www` itself is mode 777 on this server (pre-existing); the owner decides separately whether to add the sticky bit.
 
-## 9. Services
+## 4. Database cluster
+- `initdb` as `omicoin`: `--auth-local=scram-sha-256 --auth-host=scram-sha-256 -U postgres --pwfile=<file> --encoding=UTF8 --locale=C.UTF-8 --data-checksums`.
+  No `trust`, no `peer`. The superuser password is generated on the server into a 0600 file, never printed.
+- [postgresql.omicoin.conf](native/postgresql.omicoin.conf): `listen_addresses='127.0.0.1'`, `port=5433`, socket in `/var/www/omicoin/run`
+  (0700), `max_connections=50`, `shared_buffers=256MB`, `effective_cache_size=2GB`, `work_mem=4MB`, `maintenance_work_mem=64MB`,
+  `synchronous_commit=on`/`fsync=on` (it is a ledger), logging to `/var/www/omicoin/logs` (daily, 7 days).
+  Why these numbers: the server has 16 GB, ~13 GB available and no swap. 256 MB of shared buffers plus 50 connections at 4 MB per sort
+  stays well under the unit's hard ceiling `MemoryMax=1G`, and the other apps keep their memory.
+- [pg_hba.omicoin.conf](native/pg_hba.omicoin.conf): `scram-sha-256` for the socket and `127.0.0.1/32` only.
+- [omicoin-postgres.service](native/omicoin-postgres.service): `User=omicoin`, `Restart=on-failure`, `MemoryHigh=800M`, `MemoryMax=1G`,
+  sandboxed (`ProtectSystem=strict`, writes only to its three folders). It does not use the shared `postgresql` service.
+- Validated: a throwaway container created with the same `initdb` flags, config and hba accepted scram-only logins, rejected a
+  passwordless login, bound to `127.0.0.1:5433`, and ran the bootstrap SQL.
 
-- **Compose (option b, written and validated locally):** [docker-compose.prod.yml](docker-compose.prod.yml), started with `docker compose -f deploy/docker-compose.prod.yml --env-file /var/www/omicoin/env/backend.env up -d`: no Mailpit, no gateway; pinned image versions; every port bound to `127.0.0.1`; `mem_limit` on each container; `restart: unless-stopped`; json-file log rotation; real SMTP (`GOTRUE_SMTP_*` from your D4 answer); `GOTRUE_SITE_URL` and `API_EXTERNAL_URL` = `https://omicoin.org`; `GOTRUE_MAILER_AUTOCONFIRM=false`, anonymous sign-in off, as local. Data in a named volume.
-- **PM2:** one entry `omicoin-web` (cwd `/var/www/omicoin`, port 3012). `pm2 save` only after confirming the saved list still contains the existing apps unchanged.
-- **Scheduled jobs:** (1) nightly `pg_dump -Fc` to `/var/backups/omicoin` with 14-day retention; (2) daily integrity check via [integrity-check.sh](integrity-check.sh) (calls `record_integrity_check('scheduled')`). Scripts: [backup.sh](backup.sh), [migrate.sh](migrate.sh) (manifest-gated, backs up first), [migration-manifest.txt](migration-manifest.txt) (full sha256). `migrate.sh` was tested locally: clean run, tampered file refused, unlisted file refused. Both run as the deploy user's crontab; no other cron is touched.
+## 5. Roles and bootstrap (run once, as the cluster superuser)
+[00-roles.sql](native/00-roles.sql), then `CREATE DATABASE omicoin OWNER omicoin_owner`, then [01-database.sql](native/01-database.sql).
+| Role | Login | Purpose |
+| --- | --- | --- |
+| `postgres` | yes (socket, scram) | cluster superuser, administration only; the app never uses it |
+| `omicoin_owner` | yes | owns the database and every object; runs the approved migrations; NOT a superuser |
+| `omicoin_app` | yes, NOINHERIT | the only login the web server uses. No rights on `public`; can only `SET ROLE anon`/`authenticated`; limited DML on `auth.*` |
+| `anon`, `authenticated` | no | internal roles the migrations grant to (signed out / signed in) |
+| `service_role` | no | compatibility name the migrations grant to; nobody can log in as it and `omicoin_app` cannot switch to it |
 
-## 10. Phase C commands (run only after approval of each step)
+Passwords for the three login roles are generated on the server, written to 0600 files and applied with `ALTER ROLE` without printing.
+Privilege boundaries tested locally: `omicoin_app` cannot read `public`, `anon` cannot read `auth.users`/wallets or call `execute_trade`/`ledger_append`,
+`authenticated` cannot read `auth.*`, and `omicoin_app` cannot `SET ROLE service_role`.
 
-1. **Deploy key + alias:** `ssh-keygen -t ed25519 -f ~/.ssh/omicoin_deploy -N ""`; add a `Host github-omicoin` block (`IdentityFile ~/.ssh/omicoin_deploy`, `IdentitiesOnly yes`); you add `omicoin_deploy.pub` to the repo's **Deploy keys** as read-only. The private key is never printed.
-2. **Clone at the exact SHA:** `git clone git@github-omicoin:adminctrlchecks/OmiCoin_001.git /var/www/omicoin && cd /var/www/omicoin && git checkout --detach <reviewed-SHA>`, then `git rev-parse HEAD` must equal the SHA you approved.
-3. **Env, start backend, wait for `auth.users`, backup, migrate (manifest only), build, start PM2.**
-4. **Nginx enable + reload; certificate.**
-5. **Health gates** (section 11), then write `OMICOIN-DEPLOYMENT-REPORT.md`.
+## 6. Migrations (manifest-gated)
+[migration-manifest.txt](migration-manifest.txt) pins the SHA-256 of `0000` to `0007`. [migrate.sh](migrate.sh) refuses any file not in the
+manifest or with a different hash, skips files already recorded in `public.schema_migrations`, takes a backup first, runs each file in one
+transaction as `omicoin_owner`, and stops at the first error. No blanket rollback exists or is wanted: restore from the pre-run backup instead.
+`0006` revokes `service_role` EXECUTE on `ledger_append`; `0007` adds the sign-in tables `auth.sessions`, `auth.tokens`, `auth.throttle`.
+Tested locally on plain PostgreSQL 16: a clean run applies all 8, a second run says "nothing pending", a tampered file is refused, an unlisted file is refused.
 
-## 11. Gates (stop and report on the first failure; no retries, no cache clears)
+## 7. SECURITY DEFINER / function review (before the first apply)
+Every function in `public` and `auth`, with who can EXECUTE it after migrations `0000`–`0007` on a clean PostgreSQL 16 (owner of all: `omicoin_owner`):
+| Function | Kind | EXECUTE | Notes |
+| --- | --- | --- | --- |
+| `execute_trade`, `create_wallet` | DEFINER | authenticated | sign-in required; use `auth.uid()`, no address/secret parameter; the wallet needs a confirmed email |
+| `get_quote` | DEFINER | anon, authenticated | read-only |
+| `has_role` | DEFINER | authenticated | |
+| `set_price`, `set_trading`, `set_wallet_frozen`, `adjust_supply`, `admin_stats`, `admin_wallets` | DEFINER | authenticated | each checks `has_role(auth.uid(),'admin')` and writes the append-only `audit_log`; non-admins are rejected (tested) |
+| `record_integrity_check` | DEFINER | authenticated | admin only, or a scheduled run by the owner role |
+| `ledger_append` | DEFINER | nobody (owner only) | reachable only through `execute_trade`/`set_price`/`create_wallet`; `0006` makes the `service_role` revoke explicit (already absent on plain PostgreSQL, so it is defence in depth) |
+| `handle_new_user` | DEFINER trigger | nobody | creates the profile and the `user` role on sign-up |
+| `ledger_stats`, `verify_ledger`, `current_price` | DEFINER, read-only | PUBLIC | read only already-public data; anon statements are capped at 3 s |
+| `ledger_preimage`, `block_changes`, `ledger_block_changes` | invoker | PUBLIC | pure function / append-only triggers |
+| `auth.uid()` | invoker | omicoin_app, anon, authenticated | reads the verified user id the server sets per transaction |
 
-1. `GET /` returns 200; key public pages (`/ledger`, `/coin`, `/trade`) return 200.
-2. An anonymous call to a protected REST endpoint is rejected (for example `POST /rest/v1/rpc/execute_trade` as anon returns an error, and a direct table write returns 401/403).
-3. `/auth/v1/admin/*` returns 403 from the public internet.
-4. Sign-up sends a real email through the chosen SMTP; confirm; sign-in works.
-5. One test trade through `execute_trade` completes; `verify_ledger()` is ok and the wallet/treasury figures balance.
-6. The concurrency script (`src/test/step4-concurrency.mjs`) passes against the **new server DB using only temporary accounts**, and its guarded tail-only cleanup restores the ledger byte-for-byte. It is never run against real user data.
-7. Logs for Node, GoTrue, PostgREST and Nginx show no errors.
-8. No root-owned files in `/var/www/omicoin`; no world-writable paths.
-9. Existing sites: status and latency match the audit baseline; `orixs-web` and all other PM2 apps unchanged (compare `pm2 jlist` names/uptimes before and after).
-10. Secret-leak scan of the server build output: no server secret in `.output` (counts only).
+No anon-callable function moves money or changes the ledger. Findings open: none.
 
-## 12. Rollback — DO NOT RUN UNLESS BROKEN (removes only the omicoin account and its own paths; confirm each path with ls first)
+## 8. Web server, secrets, Nginx, TLS
+- **Env files** (names only): `env/db.env` = `PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD` (for `omicoin_owner`: migrations, backups, integrity check);
+  `env/app.env` = `DATABASE_URL` (for `omicoin_app`), `SITE_URL`, `PORT`, `HOST`, `NODE_ENV`, and later `SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS MAIL_FROM`.
+  There are no `VITE_*` settings; the browser bundle contains no secret (scanned).
+- **PM2 (own home):** entry `omicoin-web`, `node --env-file=/var/www/omicoin/env/app.env .output/server/index.mjs`, `PORT=3012`, `HOST=127.0.0.1`,
+  run as `omicoin` with `PM2_HOME=/home/omicoin/.pm2`. The existing `orixs-web` entry is never touched.
+- **Nginx** (`/etc/nginx/sites-available/omicoin.org`): `server_name omicoin.org www.omicoin.org`; `www` redirects to the apex; port 80 redirects to
+  443; `location / { proxy_pass http://127.0.0.1:3012; }` with `proxy_set_header X-Forwarded-For $remote_addr` (overwrites, so a client cannot spoof its
+  address for the rate limits), `X-Forwarded-Proto`, `Host`; no `root`/`alias`. Added with `nginx -t` then `reload`.
+- **TLS:** Certbot 2.9.0 is installed; as root I will first look at how the existing sites reference certificates and use the same method. DNS already
+  points at this server, which a certificate request needs.
+- **Logging in as `omicoin`:** direct SSH with its own key (`ssh -i ~/.ssh/omicoin_vps omicoin@<server>`); verified working.
+- **Backups:** `deploy/backup.sh` daily at 03:05 from omicoin's crontab → `/var/www/omicoin/backups`, 14-day retention. **A backup on the same disk does not
+  protect against losing the server.** An off-server copy is recommended (for example an encrypted push to storage you own); it is NOT set up without your approval.
+- **Integrity check:** `deploy/integrity-check.sh` daily at 03:17 from omicoin's crontab.
 
+## 9. Phase C: owner-run blocks, one at a time, after approval (each shown with a line-by-line explanation)
+1. Read-only: confirm the `initdb` binary path, port 5433 free, disk and RAM.
+2. Copy `deploy/native/` to the server with `scp` (the repo is never cloned into `kpyxal`'s home).
+3. As `omicoin`: `initdb`, install conf + hba, set permissions; as root: install the unit, `daemon-reload`, `enable --now omicoin-postgres`.
+4. As `omicoin`: generate secrets into 0600 files; run `00-roles.sql`, create the database, `01-database.sql`; set role passwords.
+5. Deploy key: generate for `omicoin`, the owner adds the PUBLIC half as a read-only key on the GitHub repo, SSH host alias, test `ssh -T`.
+6. As `omicoin`: `git clone` + `git checkout <exact SHA>`; install pinned pnpm/PM2 under `/home/omicoin` (asks first); `pnpm install --frozen-lockfile`; `vite build`.
+7. Show the section 7 review again, get approval, then `bash deploy/migrate.sh` (backup → apply). Restore test of the dump into a throwaway database.
+8. `pm2 start` the app under omicoin's own PM2; `curl` localhost checks.
+9. As root: Nginx block, `nginx -t`, `reload`; certificate; HTTPS checks.
+10. Gates (below), then write `OMICOIN-DEPLOYMENT-REPORT.md` with release ref, deployed SHA, rollback SHA, backup location and gate results.
+
+## 10. Gates (stop and report at the first failure)
+1. Deployed SHA equals the approved SHA. 2. `omicoin-postgres` active, listening on `127.0.0.1:5433` only, scram only, `MemoryMax` set.
+3. Applied migrations equal the manifest. 4. `integrity-check.sh` says `ok=true`. 5. `/`, `/ledger`, `/coin`, `/auth` return 200 locally and over HTTPS.
+6. Account flow: sign-up → manual confirm → sign-in → wallet → one test buy → ledger verifies → sign-out (until SMTP exists, confirmation is by `confirm-user.sh`).
+7. Privilege test as `omicoin_app`/`anon`/`authenticated` matches section 5. 8. Existing sites return the same status codes as the audit baseline and `nginx -t` is clean.
+9. No secret in the browser bundle, logs or git; env files are 0600; no world-writable path created by Omicoin. 10. Backup written; restore into a throwaway database succeeds.
+
+## 11. Rollback: DO NOT RUN UNLESS BROKEN (removes only Omicoin; confirm each path with `ls` first)
 ```bash
-sudo -iu omicoin pm2 delete omicoin-web                  # only this entry, in omicoin's own PM2
-sudo systemctl disable --now omicoin-postgres omicoin-auth omicoin-rest   # only these units (if present)
-sudo rm -f /etc/systemd/system/omicoin-*.service /etc/nginx/sites-enabled/omicoin.org && sudo systemctl daemon-reload
+sudo -iu omicoin pm2 delete omicoin-web                   # only this entry, in omicoin's own PM2
+sudo systemctl disable --now omicoin-postgres              # stops ONLY Omicoin's database
+sudo rm -f /etc/systemd/system/omicoin-postgres.service /etc/nginx/sites-enabled/omicoin.org && sudo systemctl daemon-reload
 sudo nginx -t && sudo systemctl reload nginx
-ls -ld /var/www/omicoin /home/omicoin                    # CONFIRM these are the right paths, then:
-sudo pkill -u omicoin; sudo userdel -r omicoin           # removes the user and /home/omicoin (the -r mail spool warning is harmless)
+ls -ld /var/www/omicoin /home/omicoin                      # CONFIRM these are the right paths, then:
+sudo pkill -u omicoin; sudo userdel -r omicoin             # removes the user and /home/omicoin
 sudo groupdel omicoin
-sudo rm -rf /var/www/omicoin
-sudo rm -f /etc/sudoers.d/omicoin-run-as                 # only if that optional file was created
+sudo rm -rf /var/www/omicoin                               # data, backups, logs, env: copy any backup you want to keep elsewhere FIRST
 ```
-`/var/www/omicoin/backups` is deleted by this block: copy any backup you want to keep elsewhere first.
-Never: reboot, `git reset --hard`, blanket migration rollback, cache flushes, restarting Nginx/Docker/PM2 as a whole, or touching other apps' directories.
+Never: reboot, `git reset --hard`, a blanket migration rollback (restore the pre-migration dump instead), cache flushes, restarting Nginx/PM2 as a whole,
+or touching other apps' directories.
 
-## 13. Open items before Phase C
-
-- Your approval or changes for D2, D3, D5 (migration `0006`) and D7.
-- The audit output from `deploy/vps_readonly_audit_omicoin.sh` (it also records the baseline latency of the existing sites).
-- Approval to push the local commit to GitHub.
+## 12. Open items
+- Owner's go-ahead to push the new commits to GitHub; the owner adds the read-only deploy key on the repo.
+- Owner approves the section 7 review (including `0006`).
+- SMTP provider and sender (needed for public sign-up).
+- Off-server backup destination (optional, never set up without approval).
+- Whether to add the sticky bit to `/var/www` and tighten the other world-writable folders (separate, optional, affects other apps).

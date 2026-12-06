@@ -1,13 +1,13 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { supabase } from "@/integrations/supabase/client";
+import { sessionQuery } from "@/lib/session";
 
-// Gate for every signed-in page. Client-only because the session lives in browser storage.
+// Gate for every signed-in page. Client-only; the server re-checks the session on every request.
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async ({ location }) => {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth", search: { redirect: location.href } });
-    return { user: data.user };
+  beforeLoad: async ({ location, context }) => {
+    const user = await context.queryClient.fetchQuery({ ...sessionQuery, staleTime: 0 });
+    if (!user) throw redirect({ to: "/auth", search: { redirect: location.href } });
+    return { user };
   },
   component: () => <Outlet />,
 });

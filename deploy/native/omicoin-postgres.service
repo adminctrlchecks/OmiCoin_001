@@ -1,0 +1,34 @@
+[Unit]
+Description=Omicoin PostgreSQL 16 (own cluster, 127.0.0.1:5433)
+Documentation=man:postgres(1)
+After=network.target
+
+[Service]
+Type=simple
+User=omicoin
+Group=omicoin
+Environment=PGDATA=/var/www/omicoin/data/postgres
+ExecStart=/usr/lib/postgresql/16/bin/postgres -D ${PGDATA}
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=5
+# A runaway query can slow this service down, but can never take the server down with it.
+MemoryHigh=800M
+MemoryMax=1G
+TasksMax=200
+LimitNOFILE=4096
+# Sandboxing: the database can write only to its own folders and sees nothing else.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/www/omicoin/data /var/www/omicoin/run /var/www/omicoin/logs
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

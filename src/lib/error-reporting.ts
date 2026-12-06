@@ -9,8 +9,8 @@ export function reportError(error: unknown, context: Record<string, unknown> = {
 
 const MAX_SERIALIZED_LENGTH = 2000;
 
-// Loaders and server fns throw raw Responses and plain objects (a Supabase
-// `{ message, code, details }`), which String() reduces to "[object ...]".
+// Loaders and server fns throw raw Responses and plain objects (a database
+// `{ message, code, detail }`), which String() reduces to "[object ...]".
 function describeThrown(error: unknown): string {
   if (error instanceof Response) {
     return `Response ${error.status}${error.url ? ` at ${error.url}` : ""}`;

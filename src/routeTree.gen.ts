@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CoinRouteImport } from './routes/coin'
+import { Route as ConfirmEmailRouteImport } from './routes/confirm-email'
 import { Route as DevelopersRouteImport } from './routes/developers'
 import { Route as DisclaimerRouteImport } from './routes/disclaimer'
 import { Route as LearnRouteImport } from './routes/learn'
@@ -44,6 +45,11 @@ const AuthRoute = AuthRouteImport.update({
 const CoinRoute = CoinRouteImport.update({
   id: '/coin',
   path: '/coin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfirmEmailRoute = ConfirmEmailRouteImport.update({
+  id: '/confirm-email',
+  path: '/confirm-email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevelopersRoute = DevelopersRouteImport.update({
@@ -115,6 +121,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/coin': typeof CoinRoute
+  '/confirm-email': typeof ConfirmEmailRoute
   '/developers': typeof DevelopersRoute
   '/disclaimer': typeof DisclaimerRoute
   '/learn': typeof LearnRoute
@@ -132,6 +139,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/coin': typeof CoinRoute
+  '/confirm-email': typeof ConfirmEmailRoute
   '/developers': typeof DevelopersRoute
   '/disclaimer': typeof DisclaimerRoute
   '/learn': typeof LearnRoute
@@ -151,6 +159,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/coin': typeof CoinRoute
+  '/confirm-email': typeof ConfirmEmailRoute
   '/developers': typeof DevelopersRoute
   '/disclaimer': typeof DisclaimerRoute
   '/learn': typeof LearnRoute
@@ -171,6 +180,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/coin'
+    | '/confirm-email'
     | '/developers'
     | '/disclaimer'
     | '/learn'
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/coin'
+    | '/confirm-email'
     | '/developers'
     | '/disclaimer'
     | '/learn'
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/coin'
+    | '/confirm-email'
     | '/developers'
     | '/disclaimer'
     | '/learn'
@@ -226,6 +238,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   CoinRoute: typeof CoinRoute
+  ConfirmEmailRoute: typeof ConfirmEmailRoute
   DevelopersRoute: typeof DevelopersRoute
   DisclaimerRoute: typeof DisclaimerRoute
   LearnRoute: typeof LearnRoute
@@ -265,6 +278,13 @@ declare module '@tanstack/react-router' {
       path: '/coin'
       fullPath: '/coin'
       preLoaderRoute: typeof CoinRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confirm-email': {
+      id: '/confirm-email'
+      path: '/confirm-email'
+      fullPath: '/confirm-email'
+      preLoaderRoute: typeof ConfirmEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/developers': {
@@ -395,6 +415,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   CoinRoute: CoinRoute,
+  ConfirmEmailRoute: ConfirmEmailRoute,
   DevelopersRoute: DevelopersRoute,
   DisclaimerRoute: DisclaimerRoute,
   LearnRoute: LearnRoute,

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
@@ -8,14 +8,14 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportError } from "../lib/error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { sessionQuery } from "@/lib/session";
 import { consumeManualSignOut } from "@/lib/auth";
 
 function NotFoundComponent() {
@@ -124,30 +124,39 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+// The only place that reacts to sign-in/sign-out changes: refreshes route guards and data on identity
+// changes, and says "session expired" when the server ends a session the user did not end themselves.
+function AuthWatcher() {
+  const qc = useQueryClient();
+  const router = useRouter();
+  const { data } = useQuery(sessionQuery);
+  const prev = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (data === undefined) return;                 // still loading
+    const id = data?.id ?? null;
+    const before = prev.current;
+    prev.current = id;
+    if (before === undefined || before === id) return;
+    if (before && !id) {
+      if (!consumeManualSignOut()) {
+        qc.clear();
+        toast.error("Your session expired. Please sign in again.", { id: "session-expired", duration: 10000 });
+      }
+    } else {
+      void qc.invalidateQueries();
+    }
+    void router.invalidate();
+  }, [data, qc, router]);
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const router = useRouter();
-
-  // One app-wide listener: refresh route guards and data on identity changes only.
-  useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      if (event === "SIGNED_OUT") {
-        if (!consumeManualSignOut()) {
-          queryClient.clear();
-          toast.error("Your session expired. Please sign in again.", { id: "session-expired", duration: 10000 });
-        }
-      } else {
-        void queryClient.invalidateQueries();
-      }
-      void router.invalidate();
-    });
-    return () => sub.subscription.unsubscribe();
-  }, [queryClient, router]);
 
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+      <AuthWatcher />
       <SiteLayout>
         <Outlet />
       </SiteLayout>

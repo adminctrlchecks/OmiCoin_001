@@ -15,7 +15,11 @@ describe("sign-up and account validation", () => {
     expect(displayNameSchema.safeParse("x".repeat(41)).success).toBe(false);
     expect(displayNameSchema.safeParse("Ada").success).toBe(true);
   });
-  it("maps rate limits to a friendly message", () => {
-    expect(friendlyAuthError({ status: 429, message: "x" })).toMatch(/Too many attempts/);
+  it("maps server error codes to friendly messages", () => {
+    expect(friendlyAuthError({ message: "RATE_LIMITED" })).toMatch(/Too many attempts/);
+    expect(friendlyAuthError({ message: "INVALID_CREDENTIALS" })).toMatch(/don.t match/);
+    expect(friendlyAuthError({ message: "EMAIL_NOT_CONFIRMED" })).toMatch(/confirm your email/);
+    expect(friendlyAuthError({ message: "TOKEN_INVALID" })).toMatch(/expired or was already used/);
+    expect(friendlyAuthError({ message: "something internal: db password=hunter2" })).toBe("Something went wrong. Please try again.");
   });
 });

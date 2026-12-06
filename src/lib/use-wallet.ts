@@ -1,16 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/use-session";
+import { createWalletFn } from "@/server/data-fns";
 import { fetchMyWallet, type Wallet } from "./omi-queries";
 
 // The signed-in account owns exactly one wallet. create_wallet is idempotent: it returns the
 // existing wallet or creates the first one, so calling it again never makes a second wallet.
-async function loadOrCreate(userId: string): Promise<Wallet> {
-  const existing = await fetchMyWallet(userId);
+async function loadOrCreate(): Promise<Wallet> {
+  const existing = await fetchMyWallet();
   if (existing) return existing;
-  const { data, error } = await supabase.rpc("create_wallet");
-  if (error) throw error;
-  return data as unknown as Wallet;
+  return (await createWalletFn()) as unknown as Wallet;
 }
 
 export function useWallet() {
@@ -20,7 +18,7 @@ export function useWallet() {
     queryKey: ["wallet", user?.id],
     queryFn: () => {
       if (!user) throw new Error("Please sign in first.");
-      return loadOrCreate(user.id);
+      return loadOrCreate();
     },
     enabled: verified,
     refetchInterval: 5000,
