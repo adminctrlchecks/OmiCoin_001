@@ -92,19 +92,16 @@ Order matters: `0001` reads `auth.users`, so GoTrue must have started once (it c
 
 Rules: `pg_dump -Fc` backup before every run; run as the `postgres` role of the Omicoin container (not a cluster superuser: `supabase_admin` is the superuser and is not used); migrations are never run from app code; no blanket rollback. Recovery uses the backup after a migration-specific decision. `0000` inserts the genesis ledger row, so a migration run on a populated database is unsafe: never re-run a file already recorded in `public.schema_migrations`.
 
-## 6. Linux layout (needs sudo; one block at a time, after approval)
+## 6. Linux identity and layout (DECIDED: Omicoin has its own identity, separate from kpyxal)
 
-```bash
-# group and runtime users (no login shells for service users)
-sudo groupadd omicoin
-sudo usermod -aG omicoin kpyxal
-sudo usermod -aG omicoin www-data          # only if nginx/www-data must read static files
-# app and backup dirs
-sudo install -d -o kpyxal -g omicoin -m 2775 /var/www/omicoin
-sudo install -d -o kpyxal -g omicoin -m 2750 /var/backups/omicoin
-sudo install -d -o root   -g omicoin -m 0750 /etc/omicoin      # server env files for the backend
-```
-Files in the runtime paths are 0664 / dirs 2775 only inside `/var/www/omicoin`. Secrets files are 0640 `root:omicoin` (or `kpyxal:omicoin` for the web `.env`). Nothing is world-writable, and no `chmod -R 777`. The deploy user re-logs in for the new group to apply.
+- **User/group `omicoin`:** system-style account, locked password (no password login), no sudo rights, shell `/bin/bash` only so that `sudo -iu omicoin` works; SSH login only if you ask for it later. Primary group `omicoin`.
+- **Isolation:** `kpyxal` is NOT in group `omicoin`; `omicoin` is NOT in `kpyxal`'s group; `www-data` is not added (this is not PHP; Nginx only proxies to localhost ports and serves no files from Omicoin paths).
+- **Owned by `omicoin:omicoin`:** `/var/www/omicoin` mode 0750 (no setgid needed: nobody else shares the group), `/home/omicoin/.ssh` 0700 with the GitHub read-only deploy key 0600 and its own SSH host alias, `/etc/omicoin/*.env` 0600, PM2 (own `PM2_HOME=/home/omicoin/.pm2`), and the backend services (systemd `User=omicoin`, 127.0.0.1 only).
+- **Day-to-day:** `sudo -iu omicoin` from `kpyxal`. The only sudo permission needed is one sudoers line that lets kpyxal run commands AS omicoin and nothing else (not root):
+  `kpyxal ALL=(omicoin) NOPASSWD: ALL`  (in `/etc/sudoers.d/omicoin-run-as`, checked with `visudo -cf` before it is installed). It gives no access to root or to other apps. If you prefer a password prompt, drop `NOPASSWD:`.
+- **Before anything is created:** the updated audit script checks that no user, group, directory, PM2 name, systemd unit, nginx file, Postgres database or role named `omicoin*` exists, and lists the UID/GID ranges in use. Creation commands (run as root, one block at a time) come only after that output is reviewed.
+- **Audit run:** only `deploy/vps_readonly_audit_omicoin.sh` is copied to kpyxal's home; the repo is NOT cloned into kpyxal's home.
+- **Database layout (own Postgres cluster, port 5433):** `/var/www/omicoin/{app,data/postgres (0700),backups (0700),run,logs}`; see the database section once the GoTrue/PostgREST runtime option (native or hybrid) is chosen. Supersedes the earlier `/var/backups/omicoin` and docker-volume layout.
 
 ## 7. Secrets (created on the server; never printed)
 
@@ -181,15 +178,19 @@ No CORS headers (same-origin), unlike local. Test with `sudo nginx -t`, then `su
 9. Existing sites: status and latency match the audit baseline; `orixs-web` and all other PM2 apps unchanged (compare `pm2 jlist` names/uptimes before and after).
 10. Secret-leak scan of the server build output: no server secret in `.output` (counts only).
 
-## 12. Rollback — DO NOT RUN UNLESS BROKEN (touches only Omicoin)
+## 12. Rollback — DO NOT RUN UNLESS BROKEN (removes only Omicoin; confirm each path with ls first)
 
 ```bash
-pm2 delete omicoin-web                                   # only this entry; then `pm2 save` after checking the list
-sudo rm -f /etc/nginx/sites-enabled/omicoin.org && sudo nginx -t && sudo systemctl reload nginx
-docker compose -f /var/www/omicoin/docker/docker-compose.prod.yml down      # keeps the data volume
-# data: restore from /var/backups/omicoin/*.dump only after a migration-specific decision
+sudo -iu omicoin pm2 delete omicoin-web                  # only this entry, in omicoin's own PM2
+sudo systemctl disable --now omicoin-postgres omicoin-auth omicoin-rest   # only these units (if present)
+sudo rm -f /etc/systemd/system/omicoin-*.service /etc/nginx/sites-enabled/omicoin.org && sudo systemctl daemon-reload
+sudo nginx -t && sudo systemctl reload nginx
+ls -ld /var/www/omicoin /home/omicoin /etc/omicoin       # CONFIRM these are the right paths, then:
+sudo rm -rf /var/www/omicoin /etc/omicoin /etc/sudoers.d/omicoin-run-as
+sudo userdel -r omicoin && sudo groupdel omicoin         # only the omicoin user and group
 ```
-Never: reboot, `git reset --hard`, blanket migration rollback, cache flushes, restarting Nginx/Docker/PM2 as a whole, or touching `/var/www/dev`, `master`, `talent`, `africa`, `insurance`, `construction`, `orixs-web`, `orixs`, `woo-test`.
+Backups under `/var/www/omicoin/backups` are deleted by this block: copy them elsewhere first if they matter.
+Never: reboot, `git reset --hard`, blanket migration rollback, cache flushes, restarting Nginx/Docker/PM2 as a whole, or touching other apps' directories.
 
 ## 13. Open items before Phase C
 

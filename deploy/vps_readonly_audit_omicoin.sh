@@ -47,6 +47,21 @@ echo "$DOMAIN resolves to: $(getent ahostsv4 $DOMAIN 2>/dev/null | awk '{print $
 echo "www.$DOMAIN resolves to: $(getent ahostsv4 www.$DOMAIN 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ')"
 echo "## groups / users that Omicoin will use"; getent group omicoin || echo "group omicoin: not present"; getent group www-data; getent passwd omicoin-auth omicoin-rest 2>/dev/null || echo "service users omicoin-auth/omicoin-rest: not present"
 echo "## /var/www (names, owners, modes)"; ls -ld /var/www /var/www/omicoin 2>&1 | sed 's/^/  /'; ls -l /var/www 2>/dev/null | awk 'NR>1 {print "  "$1, $3":"$4, $9}'
+echo "## NAME CHECK for omicoin (read-only; every line should say not present)"
+getent passwd omicoin >/dev/null && echo "user omicoin: EXISTS" || echo "user omicoin: not present"
+getent group omicoin >/dev/null && echo "group omicoin: EXISTS (members: $(getent group omicoin | cut -d: -f4))" || echo "group omicoin: not present"
+echo "kpyxal's groups: $(id -nG kpyxal 2>/dev/null)"
+for d in /var/www/omicoin /home/omicoin /etc/omicoin /var/backups/omicoin; do [ -e "$d" ] && echo "$d: EXISTS" || echo "$d: not present"; done
+echo "pm2 names starting with omicoin (kpyxal's PM2 only): $( (command -v pm2 >/dev/null && pm2 jlist 2>/dev/null | grep -o '"name":"omicoin[^"]*"') || echo none)"
+echo "systemd units named omicoin*: $( (systemctl list-unit-files --no-legend 'omicoin*' 2>/dev/null; systemctl list-units --all --no-legend 'omicoin*' 2>/dev/null) | awk '{print $1}' | sort -u | tr '\n' ' ')"
+echo "nginx files mentioning omicoin: $(ls /etc/nginx/sites-available /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | grep -i omicoin | tr '\n' ' ')"
+if sudo -n true 2>/dev/null; then
+  echo "postgres databases/roles named omicoin*:"; sudo -n -u postgres psql -At -c "select 'db '||datname from pg_database where datname ilike '%omicoin%' union all select 'role '||rolname from pg_roles where rolname ilike '%omicoin%'" 2>&1
+else echo "postgres omicoin* names: skipped (no passwordless sudo)"; fi
+echo "## UID/GID ranges and numbers in use (numbers and names only)"
+grep -E '^(UID_MIN|UID_MAX|SYS_UID_MIN|SYS_UID_MAX|GID_MIN|GID_MAX|SYS_GID_MIN|SYS_GID_MAX)' /etc/login.defs
+echo "highest UIDs >=100:"; getent passwd | awk -F: '$3>=100 && $3<65534 {print "  "$3, $1}' | sort -n | tail -12
+echo "highest GIDs >=100:"; getent group  | awk -F: '$3>=100 && $3<65534 {print "  "$3, $1}' | sort -n | tail -12
 echo "## app dir sizes"; du -sh /var/www/* 2>/dev/null | sort -h | tail -10
 echo "## BASELINE: status and latency of the existing public sites (GET /, 10 s timeout)"
 for h in $(grep -rhE "^\s*server_name " /etc/nginx/sites-enabled 2>/dev/null | sed -E 's/^\s*server_name\s+//; s/;//' | tr ' ' '\n' | grep -E '^[a-z0-9.-]+\.[a-z]+$' | grep -v "^$DOMAIN$" | sort -u); do
