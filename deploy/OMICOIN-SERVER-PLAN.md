@@ -74,7 +74,8 @@ Privilege boundaries tested locally: `omicoin_app` cannot read `public`, `anon` 
 [migration-manifest.txt](migration-manifest.txt) pins the SHA-256 of `0000` to `0007`. [migrate.sh](migrate.sh) refuses any file not in the
 manifest or with a different hash, skips files already recorded in `public.schema_migrations`, takes a backup first, runs each file in one
 transaction as `omicoin_owner`, and stops at the first error. No blanket rollback exists or is wanted: restore from the pre-run backup instead.
-`0006` revokes `service_role` EXECUTE on `ledger_append`; `0007` adds the sign-in tables `auth.sessions`, `auth.tokens`, `auth.throttle`.
+`0006` revokes `service_role` EXECUTE on `ledger_append`; `0007` adds the sign-in tables `auth.sessions`, `auth.tokens`, `auth.throttle`;
+`0008` revokes every right `service_role` still held in `public` (the first migrations had granted it ALL on each table and EXECUTE on five functions; it is NOLOGIN and unreachable, so this removes a latent trap, not a live hole). After 0008 it keeps only the PUBLIC read-only helpers.
 Tested locally on plain PostgreSQL 16: a clean run applies all 8, a second run says "nothing pending", a tampered file is refused, an unlisted file is refused.
 
 ## 7. SECURITY DEFINER / function review (before the first apply)

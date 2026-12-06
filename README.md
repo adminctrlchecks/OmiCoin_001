@@ -84,6 +84,7 @@ INSERT INTO public.user_roles (user_id, role) SELECT id, 'admin' FROM auth.users
 | Tampered history | `verify_ledger()` and in-browser recompute | `{ok:true}` |
 | Read accounts, sessions or password hashes | no grants on schema `auth` for `anon`/`authenticated`; only `omicoin_app` has them | permission denied |
 | Log in as another role | `omicoin_app` can switch only to `anon`/`authenticated`, never `service_role` | permission denied |
+| Use leftover `service_role` rights | migration 0008 revokes all of its table, sequence and function rights in `public` | none held |
 
 ## Admin runbook
 The admin console is at `/admin`. Grant the first admin by SQL only (never from the UI).
