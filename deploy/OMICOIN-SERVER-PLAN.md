@@ -92,16 +92,17 @@ Order matters: `0001` reads `auth.users`, so GoTrue must have started once (it c
 
 Rules: `pg_dump -Fc` backup before every run; run as the `postgres` role of the Omicoin container (not a cluster superuser: `supabase_admin` is the superuser and is not used); migrations are never run from app code; no blanket rollback. Recovery uses the backup after a migration-specific decision. `0000` inserts the genesis ledger row, so a migration run on a populated database is unsafe: never re-run a file already recorded in `public.schema_migrations`.
 
-## 6. Linux identity and layout (DECIDED: Omicoin has its own identity, separate from kpyxal)
+## 6. Linux identity and layout (DECIDED: `omicoin` is its own account, set up like kpyxal but unprivileged)
 
-- **User/group `omicoin`:** system-style account, locked password (no password login), no sudo rights, shell `/bin/bash` only so that `sudo -iu omicoin` works; SSH login only if you ask for it later. Primary group `omicoin`.
-- **Isolation:** `kpyxal` is NOT in group `omicoin`; `omicoin` is NOT in `kpyxal`'s group; `www-data` is not added (this is not PHP; Nginx only proxies to localhost ports and serves no files from Omicoin paths).
-- **Owned by `omicoin:omicoin`:** `/var/www/omicoin` mode 0750 (no setgid needed: nobody else shares the group), `/home/omicoin/.ssh` 0700 with the GitHub read-only deploy key 0600 and its own SSH host alias, `/etc/omicoin/*.env` 0600, PM2 (own `PM2_HOME=/home/omicoin/.pm2`), and the backend services (systemd `User=omicoin`, 127.0.0.1 only).
-- **Day-to-day:** `sudo -iu omicoin` from `kpyxal`. The only sudo permission needed is one sudoers line that lets kpyxal run commands AS omicoin and nothing else (not root):
-  `kpyxal ALL=(omicoin) NOPASSWD: ALL`  (in `/etc/sudoers.d/omicoin-run-as`, checked with `visudo -cf` before it is installed). It gives no access to root or to other apps. If you prefer a password prompt, drop `NOPASSWD:`.
-- **Before anything is created:** the updated audit script checks that no user, group, directory, PM2 name, systemd unit, nginx file, Postgres database or role named `omicoin*` exists, and lists the UID/GID ranges in use. Creation commands (run as root, one block at a time) come only after that output is reviewed.
+- **Account:** real user `omicoin`, private primary group `omicoin` (same name), home `/home/omicoin`, shell `/bin/bash`. Password locked. SSH login is **key-only** with the owner's own public key in `/home/omicoin/.ssh/authorized_keys` (`.ssh` 0700, file 0600). No private key is generated or printed for the owner, and kpyxal's keys are never reused.
+- **Role:** owns the Omicoin source, runs the Omicoin PM2 app (own `PM2_HOME=/home/omicoin/.pm2`) and the backend services, and holds the Omicoin GitHub read-only deploy key and SSH host alias in its own `~/.ssh`.
+- **No privileges:** no sudo, no root, not in `sudo`, `adm`, `docker` or any other group. It owns only `/var/www/omicoin` and its own services.
+- **Isolation:** `omicoin` is not in group `kpyxal`, `kpyxal` is not in group `omicoin`, `www-data` is not added; neither account can read the other's files or keys. Nginx only proxies to localhost ports and has no `root`/`alias` into Omicoin paths.
+- **Layout (all `omicoin:omicoin`):** `/var/www/omicoin` 0750; `app/` 0750 (Git checkout); `data/postgres/` 0700; `backups/` 0700; `run/` 0750 (socket, pid); `logs/` 0750; `env/` 0700 with env files 0600 (kept here instead of `/etc/omicoin` so `omicoin` owns everything it needs). Root-owned only: the systemd unit files and the Nginx server block.
+- **sudoers line for kpyxal (`kpyxal ALL=(omicoin) NOPASSWD: ALL`): OPTIONAL**, since direct SSH login exists. Only installed if the owner asks.
+- **Before anything is created:** the audit script checks that no user, group, directory, PM2 name, systemd unit, nginx file, Postgres database or role named `omicoin*` exists, and lists the UID/GID ranges in use. Creation commands (run as root, one block at a time) come after that output is reviewed.
 - **Audit run:** only `deploy/vps_readonly_audit_omicoin.sh` is copied to kpyxal's home; the repo is NOT cloned into kpyxal's home.
-- **Database layout (own Postgres cluster, port 5433):** `/var/www/omicoin/{app,data/postgres (0700),backups (0700),run,logs}`; see the database section once the GoTrue/PostgREST runtime option (native or hybrid) is chosen. Supersedes the earlier `/var/backups/omicoin` and docker-volume layout.
+- **Database layout:** own Postgres cluster in `data/postgres`, port 5433, systemd unit with `User=omicoin`; details once the GoTrue/PostgREST option (native or hybrid) is chosen.
 
 ## 7. Secrets (created on the server; never printed)
 
@@ -110,7 +111,7 @@ umask 077
 install -d -m 0700 ~/omicoin-secrets
 openssl rand -hex 32  > ~/omicoin-secrets/jwt_secret          # JWT secret shared by GoTrue + PostgREST
 openssl rand -hex 24  > ~/omicoin-secrets/postgres_password
-# Build /etc/omicoin/backend.env from these files with a here-doc that references them,
+# Build /var/www/omicoin/env/backend.env from these files with a here-doc that references them,
 # so the values go file-to-file and never to the terminal or this chat.
 ```
 The env files are listed by **variable name only** in reports. Passwords and the JWT secret are never in the repo, shell history (use files, not command-line arguments), or logs.
@@ -153,7 +154,7 @@ No CORS headers (same-origin), unlike local. Test with `sudo nginx -t`, then `su
 
 ## 9. Services
 
-- **Compose (option b, written and validated locally):** [docker-compose.prod.yml](docker-compose.prod.yml), started with `docker compose -f deploy/docker-compose.prod.yml --env-file /etc/omicoin/backend.env up -d`: no Mailpit, no gateway; pinned image versions; every port bound to `127.0.0.1`; `mem_limit` on each container; `restart: unless-stopped`; json-file log rotation; real SMTP (`GOTRUE_SMTP_*` from your D4 answer); `GOTRUE_SITE_URL` and `API_EXTERNAL_URL` = `https://omicoin.org`; `GOTRUE_MAILER_AUTOCONFIRM=false`, anonymous sign-in off, as local. Data in a named volume.
+- **Compose (option b, written and validated locally):** [docker-compose.prod.yml](docker-compose.prod.yml), started with `docker compose -f deploy/docker-compose.prod.yml --env-file /var/www/omicoin/env/backend.env up -d`: no Mailpit, no gateway; pinned image versions; every port bound to `127.0.0.1`; `mem_limit` on each container; `restart: unless-stopped`; json-file log rotation; real SMTP (`GOTRUE_SMTP_*` from your D4 answer); `GOTRUE_SITE_URL` and `API_EXTERNAL_URL` = `https://omicoin.org`; `GOTRUE_MAILER_AUTOCONFIRM=false`, anonymous sign-in off, as local. Data in a named volume.
 - **PM2:** one entry `omicoin-web` (cwd `/var/www/omicoin`, port 3012). `pm2 save` only after confirming the saved list still contains the existing apps unchanged.
 - **Scheduled jobs:** (1) nightly `pg_dump -Fc` to `/var/backups/omicoin` with 14-day retention; (2) daily integrity check via [integrity-check.sh](integrity-check.sh) (calls `record_integrity_check('scheduled')`). Scripts: [backup.sh](backup.sh), [migrate.sh](migrate.sh) (manifest-gated, backs up first), [migration-manifest.txt](migration-manifest.txt) (full sha256). `migrate.sh` was tested locally: clean run, tampered file refused, unlisted file refused. Both run as the deploy user's crontab; no other cron is touched.
 
@@ -178,18 +179,20 @@ No CORS headers (same-origin), unlike local. Test with `sudo nginx -t`, then `su
 9. Existing sites: status and latency match the audit baseline; `orixs-web` and all other PM2 apps unchanged (compare `pm2 jlist` names/uptimes before and after).
 10. Secret-leak scan of the server build output: no server secret in `.output` (counts only).
 
-## 12. Rollback — DO NOT RUN UNLESS BROKEN (removes only Omicoin; confirm each path with ls first)
+## 12. Rollback — DO NOT RUN UNLESS BROKEN (removes only the omicoin account and its own paths; confirm each path with ls first)
 
 ```bash
 sudo -iu omicoin pm2 delete omicoin-web                  # only this entry, in omicoin's own PM2
 sudo systemctl disable --now omicoin-postgres omicoin-auth omicoin-rest   # only these units (if present)
 sudo rm -f /etc/systemd/system/omicoin-*.service /etc/nginx/sites-enabled/omicoin.org && sudo systemctl daemon-reload
 sudo nginx -t && sudo systemctl reload nginx
-ls -ld /var/www/omicoin /home/omicoin /etc/omicoin       # CONFIRM these are the right paths, then:
-sudo rm -rf /var/www/omicoin /etc/omicoin /etc/sudoers.d/omicoin-run-as
-sudo userdel -r omicoin && sudo groupdel omicoin         # only the omicoin user and group
+ls -ld /var/www/omicoin /home/omicoin                    # CONFIRM these are the right paths, then:
+sudo pkill -u omicoin; sudo userdel -r omicoin           # removes the user and /home/omicoin (the -r mail spool warning is harmless)
+sudo groupdel omicoin
+sudo rm -rf /var/www/omicoin
+sudo rm -f /etc/sudoers.d/omicoin-run-as                 # only if that optional file was created
 ```
-Backups under `/var/www/omicoin/backups` are deleted by this block: copy them elsewhere first if they matter.
+`/var/www/omicoin/backups` is deleted by this block: copy any backup you want to keep elsewhere first.
 Never: reboot, `git reset --hard`, blanket migration rollback, cache flushes, restarting Nginx/Docker/PM2 as a whole, or touching other apps' directories.
 
 ## 13. Open items before Phase C
