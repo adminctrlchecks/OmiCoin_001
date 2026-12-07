@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
-import { feeFor, quote, maxAmount, preimage, sha256Hex, GENESIS_PREV } from "@/lib/omi";
+import { feeFor, quote, maxAmount, preimage, sha256Hex, shortId, GENESIS_PREV } from "@/lib/omi";
 
 describe("coin math", () => {
   it("buy of 100 OMI at $1.00 costs $100.50 with the 0.5% fee", () => {
@@ -17,6 +17,12 @@ describe("coin math", () => {
 });
 
 describe("transaction ID", () => {
+  it("short ID is 0x plus the first 16 hex characters of the full ID", () => {
+    const full = "0x16757f74e433c5d078bfba9cd80de8265deaa2a0bbfab19f2a8b4439d4898f73";
+    expect(shortId(full)).toBe("0x16757f74e433c5d0");
+    expect(full.startsWith(shortId(full))).toBe(true);
+    expect(shortId(full)).toHaveLength(18);
+  });
   it("matches the stored genesis txid produced by the database", async () => {
     const row = { idx: 0, txid: "", type: "GENESIS", wallet: "OMI-GENESIS", amount: 0, price_cents: 100, fee_cents: 0,
       total_cents: 0, coins_after: 0, cash_after_cents: 0, timestamp: "2026-12-04T17:29:02.524Z", prev_hash: GENESIS_PREV };

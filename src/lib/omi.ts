@@ -86,6 +86,8 @@ export const usd = (cents: number) =>
 export const num = (n: number) => new Intl.NumberFormat("en-US").format(n);
 export const short = (h: string, a = 10, b = 6) => (h.length > a + b + 3 ? `${h.slice(0, a)}…${h.slice(-b)}` : h);
 export const pct = (bps: number) => `${(bps / 100).toFixed(1)}%`;
+/** Short ID for sharing: "0x" + the first 16 hex characters of the transaction ID. The full ID stays the real record. */
+export const shortId = (txid: string) => txid.slice(0, 18);
 
 /** Parse a decimal string ("1.25") to integer units of 10^-places ("125" cents) without floats. */
 export function parseScaled(input: string, places: number): number | null {

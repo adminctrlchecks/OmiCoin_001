@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { num, short, timeAgo, usd, type LedgerRow } from "@/lib/omi";
+import { num, short, shortId, timeAgo, usd, type LedgerRow } from "@/lib/omi";
 
 export function TypeBadge({ type }: { type: string }) {
   const cls = type === "BUY" ? "bg-buy-soft text-buy" : type === "SELL" ? "bg-sell-soft text-sell" : "bg-accent text-accent-foreground";
@@ -20,7 +20,7 @@ export function TxTable({ rows, showWallet = true, empty = "No transactions yet.
         <tbody>
           {rows.map((t) => (
             <tr key={t.txid} className="border-b last:border-0 hover:bg-muted/60">
-              <td className="px-4 py-3"><Link to="/tx/$txid" params={{ txid: t.txid }} className="font-mono text-primary hover:underline" title={t.txid}>{short(t.txid)}</Link></td>
+              <td className="px-4 py-3"><Link to="/tx/$txid" params={{ txid: t.txid }} className="font-mono text-primary hover:underline" title={t.txid}>{shortId(t.txid)}</Link></td>
               <td className="px-4 py-3"><TypeBadge type={t.type} /></td>
               {showWallet && <td className="px-4 py-3 font-mono text-muted-foreground" title={t.wallet}>{short(t.wallet, 7, 5)}</td>}
               <td className={`px-4 py-3 ${r}`}><b>{num(t.amount)}</b> OMI</td>

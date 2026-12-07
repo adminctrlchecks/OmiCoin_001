@@ -52,9 +52,13 @@ export const listLedgerFn = createServerFn({ method: "GET" })
   }));
 
 export const getTxFn = createServerFn({ method: "GET" })
-  .inputValidator(z.object({ txid: z.string().regex(/^0x[0-9a-f]{64}$/) }))
+  // Accepts the full ID (0x + 64 hex) or the short sharing ID (0x + 16 hex, its first characters). Hex only, so the
+  // value can't carry SQL or LIKE wildcards; the prefix match uses starts_with, not LIKE.
+  .inputValidator(z.object({ txid: z.string().trim().toLowerCase().regex(/^0x([0-9a-f]{16}|[0-9a-f]{64})$/) }))
   .handler(async ({ data }) => run(false, async (tx) => {
-    const t = one<LedgerRow>(await tx`select * from public.ledger where txid = ${data.txid}`);
+    const found = await tx`select * from public.ledger where starts_with(txid, ${data.txid}) order by idx limit 2`;
+    if (found.length > 1) throw Object.assign(new Error("That short ID matches more than one transaction. Use the full ID."), { code: "P0001" });
+    const t = one<LedgerRow>(found);
     if (!t) return null;
     const next = one<{ txid: string }>(await tx`select txid from public.ledger where idx = ${t.idx + 1}`);
     return { tx: t, nextTxid: next?.txid ?? null, prevTxid: t.idx > 0 ? `0x${t.prev_hash}` : null };

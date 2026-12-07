@@ -1,16 +1,18 @@
-import { createFileRoute, Link, notFound, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowDown, CheckCircle2, XCircle } from "lucide-react";
 import { PageHead } from "@/components/site/SiteLayout";
 import { CopyButton, TypeBadge } from "@/components/site/TxTable";
 import { txQuery } from "@/lib/omi-queries";
-import { num, preimage, sha256Hex, usd } from "@/lib/omi";
+import { num, preimage, sha256Hex, shortId, usd } from "@/lib/omi";
 
 export const Route = createFileRoute("/tx/$txid")({
   loader: async ({ context: { queryClient }, params }) => {
     const d = await queryClient.ensureQueryData(txQuery(params.txid));
     if (!d) throw notFound();
+    // A short sharing ID (or different letter case) resolves to the one full record; send the browser to its canonical address.
+    if (params.txid !== d.tx.txid) throw redirect({ to: "/tx/$txid", params: { txid: d.tx.txid }, replace: true });
     return { txid: d.tx.txid, type: d.tx.type, amount: d.tx.amount };
   },
   head: ({ loaderData }) => ({
@@ -79,10 +81,15 @@ function TxPage() {
       <PageHead crumb="Transaction" title="Transaction details" />
       <section className="mx-auto max-w-6xl px-5 py-12">
         <div className="rounded-2xl border bg-card p-6 shadow-soft">
-          <div className="text-xs font-semibold text-muted-foreground">Transaction ID</div>
+          <div className="text-xs font-semibold text-muted-foreground">Short ID (easy to share)</div>
           <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:flex">
-            <code className="min-w-0 break-all font-mono text-lg font-semibold text-primary sm:flex-1">{tx.txid}</code>
-            <CopyButton text={tx.txid} />
+            <code className="min-w-0 break-all font-mono text-2xl font-extrabold text-primary sm:flex-1">{shortId(tx.txid)}</code>
+            <CopyButton text={shortId(tx.txid)} label="Copy short ID" />
+          </div>
+          <div className="mt-5 text-xs font-semibold text-muted-foreground">Full transaction ID</div>
+          <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:flex">
+            <code className="min-w-0 break-all font-mono text-sm text-muted-foreground sm:flex-1">{tx.txid}</code>
+            <CopyButton text={tx.txid} label="Copy full ID" />
           </div>
           <dl className="mt-6 divide-y">
             {fields.map(([k, v]) => (

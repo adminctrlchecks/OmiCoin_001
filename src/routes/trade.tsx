@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { configQuery, ledgerQuery } from "@/lib/omi-queries";
 import { useWallet } from "@/lib/use-wallet";
 import { useTrade } from "@/lib/use-trade";
-import { maxAmount, num, pct, short, usd } from "@/lib/omi";
+import { maxAmount, num, pct, shortId, usd } from "@/lib/omi";
 
 export const Route = createFileRoute("/trade")({
   head: () => ({
@@ -119,10 +119,12 @@ function Trade() {
                 <div className="flex justify-between border-t pt-2 font-bold"><dt>{receipt.type === "BUY" ? "Total paid" : "Total received"}</dt><dd>{usd(receipt.total_cents)}</dd></div>
               </dl>
               <div>
-                <div className="text-xs font-semibold text-muted-foreground">Transaction ID</div>
-                <div className="mt-1 flex items-center gap-2"><code className="min-w-0 flex-1 break-all font-mono text-sm">{receipt.txid}</code><CopyButton text={receipt.txid} /></div>
+                <div className="text-xs font-semibold text-muted-foreground">Short ID (easy to share)</div>
+                <div className="mt-1 flex items-center gap-2"><code className="min-w-0 flex-1 break-all font-mono text-base font-bold">{shortId(receipt.txid)}</code><CopyButton text={shortId(receipt.txid)} label="Copy short ID" /></div>
+                <div className="mt-3 text-xs font-semibold text-muted-foreground">Full transaction ID</div>
+                <div className="mt-1 flex items-center gap-2"><code className="min-w-0 flex-1 break-all font-mono text-xs text-muted-foreground">{receipt.txid}</code><CopyButton text={receipt.txid} label="Copy full ID" /></div>
               </div>
-              <Link to="/tx/$txid" params={{ txid: receipt.txid }} className="block rounded-xl bg-primary py-3 text-center font-semibold text-primary-foreground hover:bg-primary/90">View transaction {short(receipt.txid, 8, 4)}</Link>
+              <Link to="/tx/$txid" params={{ txid: receipt.txid }} className="block rounded-xl bg-primary py-3 text-center font-semibold text-primary-foreground hover:bg-primary/90">View transaction {shortId(receipt.txid)}</Link>
             </div>
           )}
         </DialogContent>
