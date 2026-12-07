@@ -86,7 +86,6 @@ export function SiteLayout({ children }: { children: ReactNode }) {
             <FooterCol title="Explorer" links={[["/ledger", "Search transactions"], ["/coin", "Coin info"], ["/developers", "Developers"]]} />
             <FooterCol title="Legal" links={[["/terms", "Terms"], ["/privacy", "Privacy"], ["/disclaimer", "Disclaimer"]]} />
           </div>
-          <p className="mt-12 border-t border-white/10 pt-6 text-xs">{DISCLAIMER} © {new Date().getFullYear()} Omicoin.</p>
         </div>
       </footer>
     </div>
