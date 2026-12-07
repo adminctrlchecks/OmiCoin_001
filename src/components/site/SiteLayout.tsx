@@ -40,12 +40,6 @@ export function SiteLayout({ children }: { children: ReactNode }) {
           Trading is paused{cfg.data?.paused_reason ? `: ${cfg.data.paused_reason}` : "."} Viewing the ledger still works.
         </div>
       )}
-      <div className="bg-navy text-navy-foreground text-sm">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-3 gap-y-1 px-5 py-2 text-center">
-          <span>Omicoin is a demo digital coin: every transaction is recorded in a public, verifiable ledger.</span>
-          <Link to="/ledger" className="font-semibold text-white underline-offset-4 hover:underline">Explore the ledger →</Link>
-        </div>
-      </div>
       <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
           <Logo />
