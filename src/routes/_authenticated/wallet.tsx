@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/wallet")({
 function WalletPage() {
   const { data: cfg } = useSuspenseQuery(configQuery);
   const { key, wallet, error } = useWallet();
-  const history = useQuery({ ...ledgerQuery({ wallet: key?.address ?? "", limit: 1000 }), enabled: !!key });
+  const history = useQuery({ ...ledgerQuery({ wallet: key?.address ?? "", limit: 500 }), enabled: !!key });
   const holdings = wallet ? wallet.coins * cfg.price_cents : 0;
 
   return (
@@ -57,7 +57,7 @@ function WalletPage() {
           <Link to="/account" className="rounded-xl border bg-card px-5 py-3 font-semibold hover:bg-muted">Account</Link>
         </div>
         <h2 className="mt-12 mb-4 text-2xl font-extrabold">Transaction history</h2>
-        {history.data ? <History rows={history.data} /> : <div className="h-32 animate-pulse rounded-2xl bg-muted" />}
+        {history.data ? <History rows={history.data} /> : history.isError ? <p role="alert" className="rounded-2xl border bg-card p-6 text-sm text-muted-foreground">Could not load your transactions. Please refresh the page.</p> : <div className="h-32 animate-pulse rounded-2xl bg-muted" />}
       </section>
     </>
   );
