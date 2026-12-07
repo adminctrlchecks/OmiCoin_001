@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ArrowRight, Briefcase, Code2, Hash, Link2, ShieldCheck, User, Zap } from "lucide-react";
+import { ArrowRight, Hash, Link2, ShieldCheck, Zap } from "lucide-react";
 import { CoinLogo } from "@/components/site/CoinLogo";
 import { TxTable } from "@/components/site/TxTable";
 import { configQuery, ledgerQuery, statsQuery } from "@/lib/omi-queries";
@@ -64,19 +64,6 @@ function Home() {
         </div>
       </div>
 
-      <section className="mx-auto max-w-6xl px-5 py-24">
-        <div className="mx-auto mb-12 max-w-2xl text-center">
-          <div className="text-xs font-bold uppercase tracking-[0.12em] text-primary">Get a quick overview</div>
-          <h2 className="mt-3 text-3xl font-extrabold sm:text-4xl">Built for everyone</h2>
-          <p className="mt-4 text-lg text-muted-foreground">Whether you are buying your first coins, running a business or building on the ledger, Omicoin keeps the same clear, auditable record.</p>
-        </div>
-        <div className="grid gap-6 md:grid-cols-3">
-          <Audience icon={<User />} title="Individuals" to="/wallet" cta="Open wallet">Create a wallet in one click, buy or sell any amount and keep track of your balance and history.</Audience>
-          <Audience icon={<Briefcase />} title="Businesses" to="/ledger" cta="Audit the ledger">Every payment has a unique, permanent transaction ID that can be searched, audited and reconciled.</Audience>
-          <Audience icon={<Code2 />} title="Developers" to="/learn" cta="See how IDs work">Every ID is reproducible: the exact hashed text is published, so anyone can recompute it.</Audience>
-        </div>
-      </section>
-
       <section className="bg-muted py-24">
         <div className="mx-auto max-w-6xl px-5">
           <div className="text-xs font-bold uppercase tracking-[0.12em] text-primary">Why Omicoin</div>
@@ -109,16 +96,5 @@ function Home() {
         </div>
       </section>
     </>
-  );
-}
-
-function Audience({ icon, title, to, cta, children }: { icon: React.ReactNode; title: string; to: "/wallet" | "/ledger" | "/learn"; cta: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border bg-card p-7 shadow-soft transition hover:-translate-y-1 hover:shadow-lift">
-      <div className="mb-5 grid size-12 place-items-center rounded-xl bg-accent text-accent-foreground [&_svg]:size-5">{icon}</div>
-      <h3 className="text-xl font-bold">{title}</h3>
-      <p className="mt-2 text-muted-foreground">{children}</p>
-      <Link to={to} className="mt-5 inline-flex items-center gap-1.5 font-semibold text-primary">{cta} <ArrowRight className="size-4" /></Link>
-    </div>
   );
 }
