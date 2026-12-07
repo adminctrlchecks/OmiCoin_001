@@ -90,7 +90,7 @@ function AuthPage() {
     <section className="mx-auto flex max-w-md flex-col px-5 py-16">
       <div className="flex items-center gap-3"><CoinLogo className="size-10" /><h1 className="text-3xl font-extrabold">{title}</h1></div>
       <p className="mt-3 text-muted-foreground">
-        {mode === "forgot" ? "Enter your email and we'll send you a link to choose a new password." : "An account gives you one demo wallet with $10,000 play money. The ledger stays public without signing in."}
+        {mode === "forgot" ? "Enter your email and we'll send you a link to choose a new password. If no email arrives, ask the site owner: they can reset your password directly." : "An account gives you one demo wallet with $10,000 play money. The ledger stays public without signing in."}
       </p>
       {mode !== "forgot" && (
         <div role="tablist" aria-label="Account" className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">

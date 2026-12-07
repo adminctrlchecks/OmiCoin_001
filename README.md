@@ -113,6 +113,7 @@ All admin writes are SECURITY DEFINER functions that check `has_role(auth.uid(),
 `deploy/OMICOIN-SERVER-PLAN.md` is the written plan and `deploy/native/` holds the cluster config, role/database bootstrap and
 systemd unit. `deploy/migrate.sh` applies only the migrations listed in `deploy/migration-manifest.txt` (full SHA-256), after a backup.
 Email links need SMTP settings (`.env.example`); until they exist, the server runs with `REQUIRE_EMAIL_CONFIRMATION=false` (no email step, and no password reset by email). `deploy/confirm-user.sh` still confirms an account by hand when confirmation is on.
+Forgotten password with no email: the server owner runs `bash deploy/set-password.sh someone@example.com` as `omicoin` (hidden prompt, stores only the hash, signs the account out everywhere, clears its sign-in lockout). There is deliberately no public "change password without the emailed link" page: anyone could use it to take over any account.
 
 ## Known gaps
 - Price changes take effect immediately; scheduled (future-dated) changes are not built.
