@@ -10,7 +10,7 @@ export const Route = createFileRoute("/coin")({
   head: () => ({
     meta: [
       { title: "Omicoin (OMI) — price, fees and supply" },
-      { name: "description", content: "Current Omicoin price, fee schedule, supply and the full price history, with how price changes are governed." },
+      { name: "description", content: "Current Omicoin price, fee schedule, supply and the full price history." },
       { property: "og:title", content: "Omicoin (OMI) coin info" }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
     ],
     links: [{ rel: "canonical", href: "/coin" }],
@@ -44,14 +44,6 @@ function Coin() {
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {facts.map(([k, v]) => <div key={k} className="rounded-2xl border bg-card p-5 shadow-soft"><dt className="text-sm text-muted-foreground">{k}</dt><dd className="mt-1 text-lg font-bold">{v}</dd></div>)}
         </dl>
-        <h2 className="mt-12 text-2xl font-extrabold">How the price is governed</h2>
-        <ul className="mt-3 list-disc space-y-1 pl-6">
-          <li>The price and fee are set by Omicoin, not by an open market.</li>
-          <li>Every change is a new, permanent price version. Nothing is edited in place.</li>
-          <li>Transactions keep the price they were made at, so history never changes.</li>
-          <li>A quote made at an old price is rejected, so nobody trades at a stale price by accident.</li>
-          <li>Every change is recorded in an audit log with a reason.</li>
-        </ul>
         <h2 className="mt-12 mb-3 text-2xl font-extrabold">Price history</h2>
         <PriceChart rows={history.data ?? []} />
         <div className="mt-4 overflow-x-auto rounded-2xl border bg-card">
