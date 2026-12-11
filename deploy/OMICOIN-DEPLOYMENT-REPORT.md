@@ -122,3 +122,17 @@ Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output &
 | Not verified | signed-in Buy / Sell and Wallet; PM2 restart count was not re-checked after the first 8 s |
 
 Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-9ab0482 .output && git checkout --detach 9ab0482359f298413245960b893559592a41273e && pm2 restart omicoin-web'`
+
+### 2026-12-11: `e0cd288`, transaction tables show per-transaction values only
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `e0cd2888b786baf0240bc6a8ce36e2f32d891f2b` |
+| Rollback SHA | `9d5b500359debac857a4dc85b376288e32f8c499` |
+| What changed | `e0cd288` transaction tables (Ledger, Home, Wallet, Buy / Sell) drop the Price and Fee columns and hide the genesis record; price, fee and balances after stay on the transaction page and in the CSV. Adds `src/test/tx-table.test.tsx`. Also ships `b208d46` (release log) |
+| Migrations / env / lockfile | none / none / unchanged |
+| Tests | no CI in the repo; run locally before the commit: `tsc` ok, eslint ok, vitest 39/39 (3 new; they fail against the old table), `vite build` ok |
+| How deployed | run by the owner as root through `sudo -iu omicoin bash -s` (deploy key locked), same block as `9d5b500`; expected backup `/home/omicoin/release-backups/output-9d5b500/` plus `output-9d5b500-<UTC>.tar.gz` |
+| Checks (from here) | the owner did not share the server output, so PM2 status, restart count, test-run results and server HEAD were not seen. Public site: new bundle `index-DPnEY7bE.js`; `/ /ledger /coin /auth /trade` 200, `www` 301; Ledger table columns Transaction ID, Type, Wallet, Amount, Total, Time with 4 rows and no genesis row; Home table the same columns, 4 rows; no console errors from the new bundle. During the checks this machine's connection was slow (server functions 0.2 to 2.5 s with spikes to 18 s, 394 KB bundle in 2.7 to 7.2 s, some asset fetches hit a 20 s timeout, first `www` check timed out); a reference site (cloudflare.com, 1.4 MB in 4.7 to 8.8 s) was equally slow, so this was not attributed to the server |
+| Not verified | server-side output listed above; signed-in Wallet and Buy / Sell tables |
+
+Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-9d5b500 .output && git checkout --detach 9d5b500359debac857a4dc85b376288e32f8c499 && pm2 restart omicoin-web'`
