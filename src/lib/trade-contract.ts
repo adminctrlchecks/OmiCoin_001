@@ -33,11 +33,11 @@ export const quoteIsFresh = (q: ServerQuote, now: number) => Date.parse(q.valid_
 
 export function tradeMessage(code: TradeCode): string {
   const messages: Record<TradeCode, string> = {
-    INSUFFICIENT_CASH: "You don't have enough demo cash for this order, including the fee.",
+    INSUFFICIENT_CASH: "Your USD balance isn't enough for this order, including the fee.",
     INSUFFICIENT_COINS: "You don't own enough OMI to sell that amount.",
     INSUFFICIENT_SUPPLY: "The treasury doesn't have enough OMI left for this order.",
     TRADING_PAUSED: "Trading is paused. Please try again later.",
-    WALLET_FROZEN: "Your wallet is frozen, so it can't trade right now. Contact the administrator.",
+    WALLET_FROZEN: "Your wallet is frozen, so it can't trade right now. Contact the Omicoin team.",
     INVALID_AMOUNT: "Enter a whole amount from 1 to 1,000,000 OMI.",
     PRICE_CHANGED: "The price or fee changed. Review the new quote, then confirm again. No trade was made.",
     RATE_LIMITED: "Too many trade attempts. Please wait until the next minute and try again.",

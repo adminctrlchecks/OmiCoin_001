@@ -66,7 +66,7 @@ function Ledger() {
 
   return (
     <>
-      <PageHead crumb="Explorer" title="Ledger">Every buy and sell, in order, each with its own transaction ID.</PageHead>
+      <PageHead crumb="Explorer" title="Ledger">Every OMI transaction, in order, each with its own verifiable ID. Search by transaction ID or wallet address.</PageHead>
       <section className="mx-auto max-w-6xl px-5 py-12">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {[["Transactions", num(s.transactions)], ["Coins bought", num(s.bought)], ["Coins sold", num(s.sold)], ["Fees collected", usd(s.feesCents)]].map(([l, v]) => (

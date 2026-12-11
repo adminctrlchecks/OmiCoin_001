@@ -86,10 +86,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Omicoin (OMI) — a transparent demo digital coin" },
-      { name: "description", content: "Buy and sell the Omicoin demo coin and inspect every transaction in a public, hash-chained ledger." },
+      { title: "Omicoin (OMI) — a secure digital coin" },
+      { name: "description", content: "Buy, hold and sell Omicoin (OMI) and verify every transaction on a public, tamper-evident ledger." },
       { property: "og:title", content: "Omicoin (OMI)" },
-      { property: "og:description", content: "A demo digital coin with a public, tamper-evident ledger." },
+      { property: "og:description", content: "A secure digital coin with a public, tamper-evident ledger." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

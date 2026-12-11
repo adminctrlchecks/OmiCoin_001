@@ -15,7 +15,8 @@ const NAV = [
   { to: "/coin", label: "Coin" },
 ] as const;
 
-export const DISCLAIMER = "Omicoin is a simulated demo coin. No real money is involved and it is not an investment.";
+// Omicoin is in early access: wallets hold test balances. Keep this notice wherever people sign up, trade or see balances.
+export const DISCLAIMER = "Omicoin is in early access. Balances are test balances with no cash value, and OMI is not an investment.";
 
 function Logo({ light }: { light?: boolean }) {
   return (
@@ -74,11 +75,15 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <footer className="bg-navy text-navy-foreground">
         <div className="mx-auto max-w-6xl px-5 py-14">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
-            <div><Logo light /><p className="mt-4 text-sm">A new digital coin with a transparent, tamper-evident transaction ledger.</p></div>
+            <div><Logo light /><p className="mt-4 text-sm">A secure digital coin with a public, tamper-evident ledger.</p></div>
             <FooterCol title="Learn" links={[["/learn", "How it works"], ["/ledger", "Ledger"]]} />
             <FooterCol title="Use Omicoin" links={[["/trade", "Buy / Sell"], ["/wallet", "My wallet"]]} />
             <FooterCol title="Explorer" links={[["/ledger", "Search transactions"], ["/coin", "Coin info"], ["/developers", "Developers"]]} />
             <FooterCol title="Legal" links={[["/terms", "Terms"], ["/privacy", "Privacy"], ["/disclaimer", "Disclaimer"]]} />
+          </div>
+          <div className="mt-12 flex flex-col gap-2 border-t border-white/10 pt-6 text-xs sm:flex-row sm:justify-between">
+            <span>© {new Date().getFullYear()} Omicoin</span>
+            <span>{DISCLAIMER}</span>
           </div>
         </div>
       </footer>

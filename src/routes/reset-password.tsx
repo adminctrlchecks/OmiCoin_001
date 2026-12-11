@@ -8,7 +8,7 @@ import { firstError, friendlyAuthError, newPasswordSchema } from "@/lib/auth";
 
 export const Route = createFileRoute("/reset-password")({
   validateSearch: (s: Record<string, unknown>): { token?: string } => (typeof s["token"] === "string" && s["token"].length <= 100 ? { token: s["token"] } : {}),
-  head: () => ({ meta: [{ title: "Choose a new password — Omicoin" }, { name: "referrer", content: "no-referrer" }, { name: "description", content: "Securely reset the password for your Omicoin demo account." }, { property: "og:title", content: "Choose a new password — Omicoin" }, { property: "og:description", content: "Securely reset the password for your Omicoin demo account." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "Choose a new password — Omicoin" }, { name: "referrer", content: "no-referrer" }, { name: "description", content: "Securely reset the password for your Omicoin account." }, { property: "og:title", content: "Choose a new password — Omicoin" }, { property: "og:description", content: "Securely reset the password for your Omicoin account." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] }),
   component: ResetPassword,
 });
 

@@ -14,9 +14,9 @@ export const Route = createFileRoute("/_authenticated/wallet")({
   head: () => ({
     meta: [
       { title: "My Omicoin wallet" },
-      { name: "description", content: "Your Omicoin demo wallet: balances, address and full transaction history." },
+      { name: "description", content: "Your Omicoin wallet: balances, address and full transaction history." },
       { property: "og:title", content: "My Omicoin wallet" },
-      { property: "og:description", content: "Balances, address and transaction history for your demo wallet." },
+      { property: "og:description", content: "Balances, address and transaction history for your Omicoin wallet." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -33,17 +33,18 @@ function WalletPage() {
 
   return (
     <>
-      <PageHead crumb="Wallet" title="My wallet">Your demo wallet belongs to your account, so you can use it from any device.</PageHead>
+      <PageHead crumb="Wallet" title="My wallet">Your wallet is linked to your account, so you can use it on any device.</PageHead>
       <section className="mx-auto max-w-6xl px-5 py-12">
         <div className="bg-hero rounded-3xl p-8 text-white shadow-lift">
           {wallet ? (
             <>
               <div className="text-sm text-navy-foreground">Total value</div>
               <div className="mt-1 text-4xl font-extrabold sm:text-5xl">{usd(wallet.cash_cents + holdings)}</div>
+              <div className="mt-1 text-xs text-navy-foreground">Early access test balance · no cash value</div>
               <div className="mt-8 grid gap-6 sm:grid-cols-3">
                 <div><div className="text-sm text-navy-foreground">OMI holdings</div><div className="text-2xl font-bold">{num(wallet.coins)} OMI</div></div>
                 <div><div className="text-sm text-navy-foreground">Value of holdings</div><div className="text-2xl font-bold">{usd(holdings)}</div></div>
-                <div><div className="text-sm text-navy-foreground">Cash</div><div className="text-2xl font-bold">{usd(wallet.cash_cents)}</div></div>
+                <div><div className="text-sm text-navy-foreground">USD balance</div><div className="text-2xl font-bold">{usd(wallet.cash_cents)}</div></div>
               </div>
               <div className="mt-8 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl bg-white/10 p-3 sm:flex">
                 <code className="min-w-0 truncate font-mono text-sm sm:flex-1">{wallet.address}</code>

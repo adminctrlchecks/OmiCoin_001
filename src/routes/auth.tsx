@@ -15,7 +15,7 @@ export const Route = createFileRoute("/auth")({
     const r = s["redirect"];
     return typeof r === "string" && r.startsWith("/") && !r.startsWith("//") ? { redirect: r } : {};
   },
-  head: () => ({ meta: [{ title: "Sign in — Omicoin" }, { name: "description", content: "Sign in or create a free Omicoin demo account." }, { property: "og:title", content: "Sign in — Omicoin" }, { property: "og:description", content: "Sign in or create a free Omicoin demo account." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "Sign in — Omicoin" }, { name: "description", content: "Sign in to your Omicoin wallet or create a free account." }, { property: "og:title", content: "Sign in — Omicoin" }, { property: "og:description", content: "Sign in to your Omicoin wallet or create a free account." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] }),
   component: AuthPage,
 });
 
@@ -65,7 +65,7 @@ function AuthPage() {
           await navigate({ to, replace: true });
           return;
         }
-        setInfo("Check your inbox: we sent a link to confirm your email. Your wallet with $10,000 demo cash is created the first time you sign in after confirming.");
+        setInfo("Check your inbox: we sent a link to confirm your email. Your wallet is created the first time you sign in after confirming.");
         setPassword(""); setConfirm("");
       } else {
         await requestPasswordResetFn({ data: { email: email.trim() } });
@@ -90,7 +90,9 @@ function AuthPage() {
     <section className="mx-auto flex max-w-md flex-col px-5 py-16">
       <div className="flex items-center gap-3"><CoinLogo className="size-10" /><h1 className="text-3xl font-extrabold">{title}</h1></div>
       <p className="mt-3 text-muted-foreground">
-        {mode === "forgot" ? "Enter your email and we'll send you a link to choose a new password. If no email arrives, ask the site owner: they can reset your password directly." : "An account gives you one demo wallet with $10,000 play money. The ledger stays public without signing in."}
+        {mode === "forgot" ? "Enter your email and we'll send you a link to choose a new password. If the email doesn't arrive, contact the Omicoin team and we'll reset it for you."
+          : mode === "signup" ? "Open your Omicoin wallet in under a minute. During early access, new wallets start with a $10,000 test balance that has no cash value."
+          : "Welcome back. Sign in to access your wallet and trade OMI."}
       </p>
       {mode !== "forgot" && (
         <div role="tablist" aria-label="Account" className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">

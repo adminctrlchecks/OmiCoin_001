@@ -39,14 +39,14 @@ function Coin() {
   ];
   return (
     <>
-      <PageHead crumb="Coin" title="Coin information">Price, fees and supply, straight from the live ledger settings.</PageHead>
+      <PageHead crumb="Coin" title="Coin information">Price, fees, supply and the full price history, live from the ledger.</PageHead>
       <section className="mx-auto max-w-6xl px-5 py-12">
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {facts.map(([k, v]) => <div key={k} className="rounded-2xl border bg-card p-5 shadow-soft"><dt className="text-sm text-muted-foreground">{k}</dt><dd className="mt-1 text-lg font-bold">{v}</dd></div>)}
         </dl>
         <h2 className="mt-12 text-2xl font-extrabold">How the price is governed</h2>
         <ul className="mt-3 list-disc space-y-1 pl-6">
-          <li>The price and fee are set by an administrator, not by a market.</li>
+          <li>The price and fee are set by Omicoin, not by an open market.</li>
           <li>Every change is a new, permanent price version. Nothing is edited in place.</li>
           <li>Transactions keep the price they were made at, so history never changes.</li>
           <li>A quote made at an old price is rejected, so nobody trades at a stale price by accident.</li>

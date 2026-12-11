@@ -14,9 +14,9 @@ export const Route = createFileRoute("/trade")({
   head: () => ({
     meta: [
       { title: "Buy & sell Omicoin (OMI)" },
-      { name: "description", content: "Buy or sell OMI at a fixed price with a 0.5% fee. Every order gets a unique transaction ID." },
+      { name: "description", content: "Buy or sell OMI at the published price with a flat fee. Every order gets its own transaction ID." },
       { property: "og:title", content: "Buy & sell Omicoin" },
-      { property: "og:description", content: "Fixed-price demo trades, each recorded with its own SHA-256 transaction ID." },
+      { property: "og:description", content: "Every OMI order is recorded on the public ledger with its own SHA-256 transaction ID." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -41,7 +41,7 @@ function Trade() {
 
   return (
     <>
-      <PageHead crumb="Trade" title="Buy & sell Omicoin">Fixed price of <b className="text-foreground">{usd(cfg.price_cents)}</b> per OMI. Every order creates a unique transaction ID.</PageHead>
+      <PageHead crumb="Trade" title="Buy & sell Omicoin">Current price <b className="text-foreground">{usd(cfg.price_cents)}</b> per OMI, with a flat {pct(cfg.fee_bps)} fee. Every order gets its own transaction ID.</PageHead>
       <section className="mx-auto grid max-w-6xl gap-6 px-5 py-12 lg:grid-cols-[1.3fr_1fr]">
         <form className="min-w-0 rounded-2xl border bg-card p-6 shadow-soft sm:p-8" onSubmit={(e) => { e.preventDefault(); void trade.submit(); }}>
           <div role="tablist" aria-label="Order type" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
@@ -89,13 +89,13 @@ function Trade() {
               <>
                 <div className="mt-4 grid grid-cols-2 gap-4">
                   <div><div className="text-sm text-muted-foreground">OMI</div><div className="text-2xl font-extrabold">{num(wallet.coins)}</div></div>
-                  <div><div className="text-sm text-muted-foreground">Cash</div><div className="text-2xl font-extrabold">{usd(wallet.cash_cents)}</div></div>
+                  <div><div className="text-sm text-muted-foreground">USD balance</div><div className="text-2xl font-extrabold">{usd(wallet.cash_cents)}</div></div>
                 </div>
                 <div className="mt-4 truncate font-mono text-xs text-muted-foreground" title={wallet.address}>{wallet.address}</div>
                 <Link to="/wallet" className="mt-3 inline-block text-sm font-semibold text-primary">Open wallet →</Link>
               </>
             ) : ready && !user ? (
-              <p className="mt-4 text-sm text-muted-foreground">Sign in to get your wallet with {usd(1000000)} in demo cash.</p>
+              <p className="mt-4 text-sm text-muted-foreground">Sign in to open your wallet. During early access, new wallets start with a {usd(1000000)} test balance.</p>
             ) : walletError ? <p className="mt-4 text-sm text-sell">{walletError}</p> : <div className="mt-4 h-16 animate-pulse rounded-lg bg-muted" />}
           </div>
           <div>

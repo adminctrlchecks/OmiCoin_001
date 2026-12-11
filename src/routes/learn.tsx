@@ -6,8 +6,8 @@ import { TypeBadge } from "@/components/site/TxTable";
 export const Route = createFileRoute("/learn")({
   head: () => ({
     meta: [
-      { title: "How Omicoin works — transaction IDs and the hash chain" },
-      { name: "description", content: "From clicking Buy to a permanent, verifiable ledger entry: how Omicoin creates transaction IDs and chains records." },
+      { title: "How Omicoin works — orders, transaction IDs and the ledger" },
+      { name: "description", content: "From your first order to a permanent, verifiable ledger record: how Omicoin creates transaction IDs and chains records together." },
       { property: "og:title", content: "How Omicoin works" },
       { property: "og:description", content: "SHA-256 transaction IDs and a tamper-evident chain of records, step by step." },
       { property: "og:type", content: "article" },
@@ -18,11 +18,11 @@ export const Route = createFileRoute("/learn")({
 });
 
 const STEPS = [
-  ["Create a wallet", "Opening the site creates a wallet with a unique address starting with OMI. Demo wallets start with play-money cash and 0 coins."],
-  ["Buy or sell", "Pick an amount such as 100, 500 or 1,000. Cost is amount × price plus a small fee; selling pays amount × price minus the fee."],
-  ["An ID is generated", "The details of the transaction, plus the previous transaction's hash, are fed through SHA-256. The output is the transaction ID."],
-  ["It is recorded", "The record is saved to the ledger together with your updated balances. Records can never be edited or deleted."],
-  ["Anyone can verify", "The ledger can recompute every hash from the start and report whether anything was changed."],
+  ["Open your wallet", "Create an account and your wallet is ready instantly, with its own address starting with OMI."],
+  ["Place an order", "Choose how much OMI to buy or sell. You see the price, the fee and the total before you confirm."],
+  ["Get a transaction ID", "The order details and the previous record's hash are run through SHA-256. The result is the transaction ID."],
+  ["Recorded permanently", "The record is added to the ledger with your new balances. Records are never edited or deleted."],
+  ["Verified by anyone", "Anyone can recompute every hash from the first record and confirm that nothing has changed."],
 ];
 
 const CHAIN = [
@@ -34,7 +34,7 @@ const CHAIN = [
 function Learn() {
   return (
     <>
-      <PageHead crumb="Learn" title="How Omicoin works">From clicking "Buy" to a permanent, verifiable ledger entry, step by step.</PageHead>
+      <PageHead crumb="Learn" title="How Omicoin works">From your first order to a permanent, verifiable record on the ledger, step by step.</PageHead>
       <section className="mx-auto max-w-6xl px-5 py-16">
         <ol className="grid gap-5 md:grid-cols-5">
           {STEPS.map(([t, d], i) => (
@@ -76,7 +76,7 @@ function Learn() {
       </section>
       <section className="mx-auto max-w-6xl px-5 py-16">
         <div className="rounded-2xl border border-primary/20 bg-accent p-6 text-accent-foreground">
-          <b>Demo notice:</b> {DISCLAIMER} Omicoin runs on a single private ledger; a public cryptocurrency would also need a distributed network, consensus rules and signed transactions.
+          <b>Transparency note:</b> {DISCLAIMER} The ledger is operated by Omicoin. It is tamper-evident, but it is not run by a distributed network of independent nodes.
         </div>
         <Link to="/ledger" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 font-semibold text-primary-foreground hover:bg-primary/90">Explore the live ledger <ArrowRight className="size-4" /></Link>
       </section>
