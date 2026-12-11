@@ -3,7 +3,7 @@ import { LegalPage, legalHead } from "@/components/site/LegalPage";
 import { DISCLAIMER } from "@/components/site/SiteLayout";
 
 export const Route = createFileRoute("/disclaimer")({
-  head: () => legalHead("Disclaimer", "Omicoin is in early access, and OMI is not an investment.", "/disclaimer"),
+  head: () => legalHead("Disclaimer", "OMI is not an investment, and Omicoin wallet balances are test amounts.", "/disclaimer"),
   component: () => (
     <LegalPage crumb="Legal" title="Disclaimer">
       <p className="text-lg font-semibold">{DISCLAIMER}</p>

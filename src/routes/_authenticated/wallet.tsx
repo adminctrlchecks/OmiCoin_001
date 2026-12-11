@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
-import { PageHead } from "@/components/site/SiteLayout";
+import { PageHead, TEST_AMOUNT_NOTE } from "@/components/site/SiteLayout";
 import { CopyButton, TxTable } from "@/components/site/TxTable";
 import { configQuery, ledgerQuery } from "@/lib/omi-queries";
 import { useWallet } from "@/lib/use-wallet";
@@ -40,7 +40,7 @@ function WalletPage() {
             <>
               <div className="text-sm text-navy-foreground">Total value</div>
               <div className="mt-1 text-4xl font-extrabold sm:text-5xl">{usd(wallet.cash_cents + holdings)}</div>
-              <div className="mt-1 text-xs text-navy-foreground">Early access test balance · no cash value</div>
+              <div className="mt-1 text-xs text-navy-foreground">{TEST_AMOUNT_NOTE}</div>
               <div className="mt-8 grid gap-6 sm:grid-cols-3">
                 <div><div className="text-sm text-navy-foreground">OMI holdings</div><div className="text-2xl font-bold">{num(wallet.coins)} OMI</div></div>
                 <div><div className="text-sm text-navy-foreground">Value of holdings</div><div className="text-2xl font-bold">{usd(holdings)}</div></div>

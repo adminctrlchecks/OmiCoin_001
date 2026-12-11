@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { PageHead, DISCLAIMER } from "@/components/site/SiteLayout";
+import { PageHead, TEST_AMOUNT_NOTE } from "@/components/site/SiteLayout";
 import { CopyButton, TxTable } from "@/components/site/TxTable";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { configQuery, ledgerQuery } from "@/lib/omi-queries";
@@ -80,7 +80,6 @@ function Trade() {
               {trade.pending ? "Confirming…" : trade.uncertain ? "Retry order" : trade.quoteLoading ? "Getting quote…" : `${buy ? "Buy" : "Sell"} ${valid ? num(amount) : ""} OMI`}
             </Button>
           )}
-          <p className="mt-4 text-xs text-muted-foreground">{DISCLAIMER}</p>
         </form>
         <div className="min-w-0 space-y-6">
           <div className="rounded-2xl border bg-card p-6 shadow-soft">
@@ -91,11 +90,12 @@ function Trade() {
                   <div><div className="text-sm text-muted-foreground">OMI</div><div className="text-2xl font-extrabold">{num(wallet.coins)}</div></div>
                   <div><div className="text-sm text-muted-foreground">USD balance</div><div className="text-2xl font-extrabold">{usd(wallet.cash_cents)}</div></div>
                 </div>
+                <p className="mt-2 text-xs text-muted-foreground">{TEST_AMOUNT_NOTE}</p>
                 <div className="mt-4 truncate font-mono text-xs text-muted-foreground" title={wallet.address}>{wallet.address}</div>
                 <Link to="/wallet" className="mt-3 inline-block text-sm font-semibold text-primary">Open wallet →</Link>
               </>
             ) : ready && !user ? (
-              <p className="mt-4 text-sm text-muted-foreground">Sign in to open your wallet. During early access, new wallets start with a {usd(1000000)} test balance.</p>
+              <p className="mt-4 text-sm text-muted-foreground">Sign in to see your wallet and balances.</p>
             ) : walletError ? <p className="mt-4 text-sm text-sell">{walletError}</p> : <div className="mt-4 h-16 animate-pulse rounded-lg bg-muted" />}
           </div>
           <div>

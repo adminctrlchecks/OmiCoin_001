@@ -15,8 +15,9 @@ const NAV = [
   { to: "/coin", label: "Coin" },
 ] as const;
 
-// Omicoin is in early access: wallets hold test balances. Keep this notice wherever people sign up, trade or see balances.
-export const DISCLAIMER = "Omicoin is in early access. Balances are test balances with no cash value, and OMI is not an investment.";
+// Wallet balances are test amounts. Show TEST_AMOUNT_NOTE wherever wallet balances appear; DISCLAIMER is for the legal pages.
+export const TEST_AMOUNT_NOTE = "Test amount: not real money and can't be withdrawn.";
+export const DISCLAIMER = "Wallet balances on Omicoin are test amounts. They are not real money and can't be withdrawn or exchanged, and OMI is not an investment.";
 
 function Logo({ light }: { light?: boolean }) {
   return (
@@ -81,10 +82,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
             <FooterCol title="Explorer" links={[["/ledger", "Search transactions"], ["/coin", "Coin info"], ["/developers", "Developers"]]} />
             <FooterCol title="Legal" links={[["/terms", "Terms"], ["/privacy", "Privacy"], ["/disclaimer", "Disclaimer"]]} />
           </div>
-          <div className="mt-12 flex flex-col gap-2 border-t border-white/10 pt-6 text-xs sm:flex-row sm:justify-between">
-            <span>© {new Date().getFullYear()} Omicoin</span>
-            <span>{DISCLAIMER}</span>
-          </div>
+          <div className="mt-12 border-t border-white/10 pt-6 text-xs">© {new Date().getFullYear()} Omicoin</div>
         </div>
       </footer>
     </div>

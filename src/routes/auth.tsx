@@ -91,7 +91,7 @@ function AuthPage() {
       <div className="flex items-center gap-3"><CoinLogo className="size-10" /><h1 className="text-3xl font-extrabold">{title}</h1></div>
       <p className="mt-3 text-muted-foreground">
         {mode === "forgot" ? "Enter your email and we'll send you a link to choose a new password. If the email doesn't arrive, contact the Omicoin team and we'll reset it for you."
-          : mode === "signup" ? "Open your Omicoin wallet in under a minute. During early access, new wallets start with a $10,000 test balance that has no cash value."
+          : mode === "signup" ? "Open your Omicoin wallet in under a minute."
           : "Welcome back. Sign in to access your wallet and trade OMI."}
       </p>
       {mode !== "forgot" && (

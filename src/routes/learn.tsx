@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Link2 } from "lucide-react";
-import { PageHead, DISCLAIMER } from "@/components/site/SiteLayout";
+import { PageHead } from "@/components/site/SiteLayout";
 import { TypeBadge } from "@/components/site/TxTable";
 
 export const Route = createFileRoute("/learn")({
@@ -76,7 +76,7 @@ function Learn() {
       </section>
       <section className="mx-auto max-w-6xl px-5 py-16">
         <div className="rounded-2xl border border-primary/20 bg-accent p-6 text-accent-foreground">
-          <b>Transparency note:</b> {DISCLAIMER} The ledger is operated by Omicoin. It is tamper-evident, but it is not run by a distributed network of independent nodes.
+          <b>About the ledger:</b> The ledger is operated by Omicoin. It is tamper-evident, but it is not run by a distributed network of independent nodes.
         </div>
         <Link to="/ledger" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 font-semibold text-primary-foreground hover:bg-primary/90">Explore the live ledger <ArrowRight className="size-4" /></Link>
       </section>
