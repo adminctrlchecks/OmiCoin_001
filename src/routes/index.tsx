@@ -91,7 +91,7 @@ function Home() {
 
       <section className="mx-auto max-w-6xl px-5 pb-24">
         <div className="bg-gradient-brand flex flex-col items-start justify-between gap-6 rounded-3xl p-10 text-white md:flex-row md:items-center">
-          <div><h2 className="text-3xl font-extrabold">Omicoin: the coin of the universe</h2><p className="mt-2 text-white/85">Create a free account, get $10,000 in play money and make your first trade in minutes.</p></div>
+          <h2 className="text-3xl font-extrabold">Omicoin: the coin of the universe</h2>
           <Link to="/trade" className="rounded-xl bg-white px-6 py-3.5 font-semibold text-foreground hover:bg-white/90">Buy your first OMI</Link>
         </div>
       </section>
