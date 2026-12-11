@@ -75,3 +75,34 @@ Rollback: `cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release
 Server changes made during this release, besides the code:
 - New deploy key `omicoin-deploy` (`SHA256:OUCUsXo0Cpd1QCXn656+0CHZ8yoPX/iVUA7A0Q6vilg`, local `~/.ssh/omicoin_deploy`, passphrase-protected) added to `/home/omicoin/.ssh/authorized_keys` by the owner. The old `omicoin-vps` key (`SHA256:8yaSvC3SlGM7a2miS8WRbXRR9hzuqJgTRn7QhuuOhgg`) is still listed, but its passphrase is lost: remove that line.
 - A bare `pnpm -v` during preflight made Corepack download pnpm 12.29.0 and make it the default; reverted (`corepack install -g pnpm@11.21.0`, 12.29.0 removed from the cache). `/usr/bin/pnpm` is the Corepack shim and `package.json` has no `packageManager` pin, so always call `corepack pnpm@11.21.0`.
+
+### 2026-12-11: `2a3dd63`, site copy rewrite
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `2a3dd6364b3a97d10137efda7f17db52afa661f1` (server `git rev-parse HEAD` after checkout) |
+| Rollback SHA | `feefc521b924b95200f5c81663a04ac2b4c66e2b` |
+| What changed | `c6e0a8f` banner subtitle removed; `0cbd859` hero reads "A secure digital coin for a transparent market"; `3964713` copy rewritten on every screen (home page restructured: hero, supply figures, "Built to be trusted", three-step "Get started", "Open by default" transparency section); `2a3dd63` the test-amount note ("Test amount: not real money and can't be withdrawn.") shows only under the Wallet total and in the Buy / Sell balances box, Terms and Disclaimer keep a factual description. Also ships `1cbb0ab` (release log) |
+| Migrations / env / lockfile | none / none / unchanged |
+| Tests | no CI in the repo; run locally on the same code before each commit: `tsc` ok, vitest 36/36, `vite build` ok |
+| How deployed | run by the owner as root through `sudo -iu omicoin bash -s` (the deploy key was locked): same method as `feefc52`, i.e. build in `/home/omicoin/build-2a3dd63` from `git archive` with `corepack pnpm@11.21.0`, test run on `127.0.0.1:3019`, then `.output` swapped in and `pm2 restart omicoin-web` |
+| Backups | previous build: `/home/omicoin/release-backups/output-feefc52/` and `output-feefc52-20261211T131526Z.tar.gz` |
+| Checks | owner's run: test run `/ /ledger /coin /auth` 200; after restart PM2 online, restarts 7 → 8, `127.0.0.1:3012` all four 200. Checked from here: `https://omicoin.org` `/ /ledger /coin /auth /trade /learn /terms /disclaimer` 200, `www` 301 → apex, 16/16 home-page assets 200; home page shows the new hero, sections and banner, no notice wording, footer "© 2026 Omicoin", 4 coin-icon cells; Sign in and Create account show the new text; no console errors |
+| Not verified | Wallet page and the Buy / Sell balances box with the test-amount note (need a sign-in); PM2 restart count was not re-checked after the first 8 s |
+
+Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-feefc52 .output && git checkout --detach feefc521b924b95200f5c81663a04ac2b4c66e2b && pm2 restart omicoin-web'`
+
+### 2026-12-11: `9ab0482`, Buy / Sell summary without the per-OMI price
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `9ab0482359f298413245960b893559592a41273e` (server `git rev-parse HEAD` after checkout) |
+| Rollback SHA | `2a3dd6364b3a97d10137efda7f17db52afa661f1` |
+| What changed | `9ab0482` removes the "Price" row from the Buy / Sell order summary (one line in `src/routes/trade.tsx`); the per-OMI price stays in the page intro and the confirmation receipt |
+| Migrations / env / lockfile | none / none / unchanged |
+| Tests | no CI in the repo; run locally on the same code before the commit: `tsc` ok, vitest 36/36, `vite build` ok |
+| How deployed | run by the owner as root through `sudo -iu omicoin bash -s` (deploy key locked), same method as `2a3dd63` (build in `/home/omicoin/build-9ab0482`, test run on `127.0.0.1:3019`, `.output` swapped, `pm2 restart omicoin-web`) |
+| Backups | previous build: `/home/omicoin/release-backups/output-2a3dd63/` and `output-2a3dd63-20261211T133446Z.tar.gz` |
+| Checks | owner's run: test run `/ /ledger /coin /auth` 200; after restart PM2 online, restarts 8 → 9, `127.0.0.1:3012` all four 200. Checked from here: `https://omicoin.org` `/ /ledger /coin /auth /trade` 200, 17/17 Buy / Sell assets 200; live order summary shows Subtotal, Fee (0.5%), You pay, Quote valid until |
+| Known issue (not from this release) | `/trade` logs React hydration error #418 when signed out: the server renders the disabled submit button and the browser renders the "Sign in to trade" link (`ready && !user` from `useSession`, present since `ab64129`). The page recovers by re-rendering on the client; to be fixed separately |
+| Not verified | signed-in Buy / Sell and Wallet; PM2 restart count was not re-checked after the first 8 s |
+
+Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-2a3dd63 .output && git checkout --detach 2a3dd6364b3a97d10137efda7f17db52afa661f1 && pm2 restart omicoin-web'`
