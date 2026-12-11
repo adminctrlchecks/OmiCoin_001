@@ -65,7 +65,6 @@ function Trade() {
             <Button type="button" variant="outline" disabled={trade.locked || !wallet || max < 1} onClick={() => { setRaw(String(max)); trade.clearError(); }} className="h-auto rounded-full px-4 py-1.5 text-sm font-semibold hover:bg-muted disabled:opacity-50">Max</Button>
           </div>
           <dl className="mt-6 space-y-2 rounded-xl bg-muted p-5 text-sm">
-            <Row k="Price" v={q ? usd(q.price_cents) : "—"} />
             <Row k="Subtotal" v={q ? usd(q.subtotal_cents) : "—"} />
             <Row k={q ? `Fee (${pct(q.fee_bps)})` : "Fee"} v={q ? `${buy ? "+" : "−"} ${usd(q.fee_cents)}` : "—"} />
             <div className="flex justify-between border-t pt-3 text-base font-bold"><dt>{buy ? "You pay" : "You receive"}</dt><dd>{q ? usd(q.total_cents) : "—"}</dd></div>
