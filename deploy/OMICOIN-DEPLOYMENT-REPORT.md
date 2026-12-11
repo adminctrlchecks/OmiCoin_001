@@ -54,3 +54,24 @@ Status is what this session can support. "Open" means not shown to have passed; 
 ## Rollback
 Redeploy the rollback SHA (`git checkout --detach 919c566…`, install, build, `pm2 restart omicoin-web`). For data, restore the pre-change dump from the backups folder;
 never run a blanket migration rollback. Full removal steps are in section 11 of `OMICOIN-SERVER-PLAN.md` (only if broken).
+
+## Release log
+
+### 2026-12-11: `feefc52`, coin icon in tables
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `feefc521b924b95200f5c81663a04ac2b4c66e2b` (server `git rev-parse HEAD` checked after checkout) |
+| Rollback SHA | `c2c28a2cf16e539437c8159a92fb1631656ca7c0`, the server HEAD before this release (this also confirms gate 1 for the 12-07 release) |
+| What changed | Coin icon + bold number replaces "N OMI" in the transaction table (home, ledger, wallet, trade) and the admin wallets table (`CoinAmount` component); admin column "OMI" renamed "Coins". Also ships `335b3c2` (this report file) |
+| Migrations / env / lockfile | none / none / unchanged |
+| Tests | no CI in the repo; run locally on the exact SHA: `tsc` ok, vitest 36/36, `vite build` ok |
+| Build | as `omicoin`, in `/home/omicoin/build-feefc52` from `git archive`, with `corepack pnpm@11.21.0` (the version of the first install); then `.output` swapped in and `pm2 restart omicoin-web` (no env change, so no `--update-env`, no `pm2 save` needed). The site served the old build until the swap |
+| Backups | previous build: `/home/omicoin/release-backups/output-c2c28a2/` and `output-c2c28a2-20261211T091457Z.tar.gz`; database: daily dumps (no data change in this release) |
+| Checks | before the swap, the new build on `127.0.0.1:3019`: `/ /ledger /coin /auth` 200. After restart: PM2 online, restarts 6 → 7 and steady 16 s later, logs clean; `127.0.0.1:3012` and `https://omicoin.org` `/ /ledger /coin /auth` 200; `www` 301 → apex; 16/16 home-page assets 200; home HTML and a browser view show the coin icon, no console errors |
+| Not verified | admin wallets table (needs an admin sign-in); signed-in wallet and trade lists (same component as the home table); gates 4, 8, 10 not re-run (no data, Nginx or backup change) |
+
+Rollback: `cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-c2c28a2 .output && git checkout --detach c2c28a2cf16e539437c8159a92fb1631656ca7c0 && pm2 restart omicoin-web`
+
+Server changes made during this release, besides the code:
+- New deploy key `omicoin-deploy` (`SHA256:OUCUsXo0Cpd1QCXn656+0CHZ8yoPX/iVUA7A0Q6vilg`, local `~/.ssh/omicoin_deploy`, passphrase-protected) added to `/home/omicoin/.ssh/authorized_keys` by the owner. The old `omicoin-vps` key (`SHA256:8yaSvC3SlGM7a2miS8WRbXRR9hzuqJgTRn7QhuuOhgg`) is still listed, but its passphrase is lost: remove that line.
+- A bare `pnpm -v` during preflight made Corepack download pnpm 12.29.0 and make it the default; reverted (`corepack install -g pnpm@11.21.0`, 12.29.0 removed from the cache). `/usr/bin/pnpm` is the Corepack shim and `package.json` has no `packageManager` pin, so always call `corepack pnpm@11.21.0`.
