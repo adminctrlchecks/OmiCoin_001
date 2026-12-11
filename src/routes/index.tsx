@@ -11,7 +11,7 @@ const latest = ledgerQuery({ limit: 9 });
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Omicoin (OMI) — a new digital coin for a transparent market" },
+      { title: "Omicoin (OMI) — a secure digital coin for a transparent market" },
       { name: "description", content: "Create a demo wallet, buy and sell OMI at a fixed price, and see every transaction in a public, verifiable ledger." },
       { property: "og:title", content: "Omicoin — a transparent demo digital coin" },
       { property: "og:description", content: "Every purchase and sale gets its own SHA-256 transaction ID in a public ledger." },
@@ -38,7 +38,7 @@ function Home() {
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-sm text-navy-foreground">
               <span className="size-2 rounded-full bg-teal" /> Live ledger · every transaction verifiable
             </div>
-            <h1 className="text-4xl font-extrabold leading-[1.05] sm:text-5xl lg:text-6xl">A new digital coin for a <span className="text-gradient">transparent</span> market</h1>
+            <h1 className="text-4xl font-extrabold leading-[1.05] sm:text-5xl lg:text-6xl">A secure digital coin for a <span className="text-gradient">transparent</span> market</h1>
             <p className="mt-6 max-w-xl text-lg text-navy-foreground">Omicoin is a digital currency with a fixed value, a built-in wallet and a public ledger. Every purchase and sale gets its own unique transaction ID, so nothing happens in the dark.</p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link to="/trade" className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 font-semibold shadow-lift transition hover:bg-primary/90">Get started with OMI <ArrowRight className="size-4" /></Link>
