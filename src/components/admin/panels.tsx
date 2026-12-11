@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminRpcFn, listAuditFn, listPriceVersionsFn, type AdminFn } from "@/server/data-fns";
 import { configQuery, integrityQuery, statsQuery } from "@/lib/omi-queries";
 import { PriceChart } from "@/components/site/PriceChart";
+import { CoinAmount } from "@/components/site/CoinAmount";
 import { num, parseScaled, pct, short, usd } from "@/lib/omi";
 
 const input = "w-full min-w-0 rounded-lg border bg-background px-3 py-2";
@@ -251,13 +252,13 @@ export function WalletsPanel() {
       {call.msg && <div className="mb-3"><Status {...call.msg} /></div>}
       <div className="overflow-x-auto rounded-xl border">
         <table className="w-full text-sm">
-          <thead className="bg-muted text-left"><tr><th className="px-4 py-3">Email</th><th className="px-4 py-3">Address</th><th className="px-4 py-3">OMI</th><th className="px-4 py-3">Cash</th><th className="px-4 py-3">Status</th><th className="px-4 py-3"><span className="sr-only">Action</span></th></tr></thead>
+          <thead className="bg-muted text-left"><tr><th className="px-4 py-3">Email</th><th className="px-4 py-3">Address</th><th className="px-4 py-3">Coins</th><th className="px-4 py-3">Cash</th><th className="px-4 py-3">Status</th><th className="px-4 py-3"><span className="sr-only">Action</span></th></tr></thead>
           <tbody>
             {(list.data ?? []).map((w) => (
               <tr key={w.address} className="border-t">
                 <td className="px-4 py-3">{w.email ?? "—"}</td>
                 <td className="px-4 py-3 font-mono text-xs" title={w.address}>{short(w.address, 12, 6)}</td>
-                <td className="px-4 py-3">{num(w.coins)}</td>
+                <td className="px-4 py-3"><CoinAmount value={w.coins} /></td>
                 <td className="px-4 py-3">{usd(w.cash_cents)}</td>
                 <td className="px-4 py-3">{w.frozen ? <span className="text-sell" title={w.frozen_reason ?? ""}>Frozen</span> : "Active"}</td>
                 <td className="px-4 py-3 text-right">
