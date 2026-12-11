@@ -106,3 +106,19 @@ Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output &
 | Not verified | signed-in Buy / Sell and Wallet; PM2 restart count was not re-checked after the first 8 s |
 
 Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-2a3dd63 .output && git checkout --detach 2a3dd6364b3a97d10137efda7f17db52afa661f1 && pm2 restart omicoin-web'`
+
+### 2026-12-11: `9d5b500`, Buy / Sell hydration fix
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `9d5b500359debac857a4dc85b376288e32f8c499` (server `git rev-parse HEAD` after checkout) |
+| Rollback SHA | `9ab0482359f298413245960b893559592a41273e` |
+| What changed | `a9232f5` `useSession` reports "not known yet" until the calling component has hydrated (router `useHydrated`), so the browser's first render matches the server HTML; fixes React error #418 on `/trade` when signed out. Also ships `9d5b500` (release log) |
+| Migrations / env / lockfile | none / none / unchanged |
+| Tests | no CI in the repo; run locally before the commit: `tsc` ok, eslint ok, vitest 36/36, `vite build` ok; dev server and local production build loaded fresh several times with no console errors |
+| How deployed | run by the owner as root through `sudo -iu omicoin bash -s` (deploy key locked), same block as `9ab0482` |
+| Sequence | 1) deployed `9d5b500` (backup `output-9ab0482-20261211T134216Z.tar.gz`, test run 200, PM2 online restarts=10, local 200); 2) the rollback command was pasted straight after by mistake: build `9ab0482` restored, HEAD `9ab0482`, PM2 restarted (restarts=11), site served the old bundle `index-BxTkf6zP.js` with #418 again; 3) deploy block re-run (backup `output-9ab0482-20261211T134456Z.tar.gz`, test run `/ /ledger /coin /auth` 200, PM2 online restarts=12, local 200, HEAD `9d5b500`) |
+| Backups | previous build: `/home/omicoin/release-backups/output-9ab0482/` and the two `output-9ab0482-*.tar.gz` above |
+| Checks | `https://omicoin.org` `/ /ledger /coin /auth /trade /learn` 200, `www` 301, assets 17/17 (home) and 18/18 (`/trade`) 200; new bundle `index-C-qqPZc7.js`; `/trade` signed out shows "Sign in to trade" and the full summary, no console errors from the new bundle over several fresh loads (only #418 entries from earlier loads of the old bundle); request rate normal (one poll per 5 s). Right after the restart the first server-function replies took about 1.1 s and one asset fetch without a timeout stalled; a re-check with timeouts was fast (page 0.6 to 0.9 s, 18/18 assets 200) |
+| Not verified | signed-in Buy / Sell and Wallet; PM2 restart count was not re-checked after the first 8 s |
+
+Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-9ab0482 .output && git checkout --detach 9ab0482359f298413245960b893559592a41273e && pm2 restart omicoin-web'`
