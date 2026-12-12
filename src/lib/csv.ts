@@ -1,20 +1,18 @@
-import type { OwnTx } from "./omi";
+import { decimal, decimalsOf, type OwnTx } from "./omi";
 
-/** Integer cents as a plain dollar amount ("10050" -> "100.50"), by string slicing: no floating point. */
-export function dollars(cents: number): string {
-  const s = String(Math.abs(cents)).padStart(3, "0");
-  return `${cents < 0 ? "-" : ""}${s.slice(0, -2)}.${s.slice(-2)}`;
-}
+/** Integer minor units as a plain amount in that currency's decimals ("10050", USD -> "100.50"). No floating point. */
+const amount = (minor: number, currency: string) => decimal(minor, decimalsOf(currency));
 
 const COLUMNS: [string, (r: OwnTx) => string | number][] = [
   ["Transaction ID", (r) => r.txid],
   ["Type", (r) => r.type],
+  ["Currency", (r) => r.currency],
   ["Amount (OMI)", (r) => r.amount],
-  ["Price (USD)", (r) => dollars(r.price_cents)],
-  ["Fee (USD)", (r) => dollars(r.fee_cents)],
-  ["Total (USD)", (r) => dollars(r.total_cents)],
+  ["Price", (r) => amount(r.price_cents, r.currency)],
+  ["Fee", (r) => amount(r.fee_cents, r.currency)],
+  ["Total", (r) => amount(r.total_cents, r.currency)],
   ["OMI balance after", (r) => r.coins_after],
-  ["USD balance after", (r) => dollars(r.cash_after_cents)],
+  ["Currency balance after", (r) => amount(r.cash_after_cents, r.currency)],
   ["Time (UTC)", (r) => r.timestamp],
 ];
 
@@ -25,7 +23,7 @@ const cell = (v: string | number) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-/** The wallet owner's transactions as CSV text with readable headers and dollar amounts. */
+/** The wallet owner's transactions as CSV text: readable headers, amounts in each record's own currency. */
 export function rowsToCsv(rows: OwnTx[]): string {
   return [COLUMNS.map(([h]) => h).join(","), ...rows.map((r) => COLUMNS.map(([, get]) => cell(get(r))).join(","))].join("\r\n") + "\r\n";
 }

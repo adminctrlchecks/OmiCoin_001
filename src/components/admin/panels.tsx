@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adminRpcFn, listAuditFn, listPriceVersionsFn, type AdminFn } from "@/server/data-fns";
-import { configQuery, integrityQuery, statsQuery } from "@/lib/omi-queries";
+import { adminRpcFn, listAuditFn, listFxRatesFn, listPriceVersionsFn, type AdminFn, type FxRateRow } from "@/server/data-fns";
+import { configQuery, currenciesQuery, integrityQuery, statsQuery } from "@/lib/omi-queries";
 import { PriceChart } from "@/components/site/PriceChart";
 import { CoinAmount } from "@/components/site/CoinAmount";
-import { num, parseScaled, pct, short, usd } from "@/lib/omi";
+import { decimal, decimalsOf, money, num, parseScaled, pct, short, usd } from "@/lib/omi";
 
 const input = "w-full min-w-0 rounded-lg border bg-background px-3 py-2";
 const btn = "rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50";
@@ -310,6 +310,82 @@ export function AuditPanel() {
     </Card>
   );
 }
+
+/* ---------------------------------------------------------------- Exchange rates */
+export function RatesPanel() {
+  const rates = useQuery({
+    queryKey: ["fx_rates"],
+    queryFn: async () => (await listFxRatesFn({ data: { limit: 100 } })) as FxRateRow[],
+  });
+  const currencies = useQuery(currenciesQuery);
+  const editable = (currencies.data ?? []).filter((c) => c.code !== "USD");
+  const [code, setCode] = useState("");
+  const sel = editable.find((c) => c.code === code) ?? editable[0];
+  const [value, setValue] = useState("");
+  const [reason, setReason] = useState("");
+  const [typed, setTyped] = useState("");
+  const decimals = sel ? decimalsOf(sel.code) : 2;
+  const units = value === "" ? null : parseScaled(value, decimals);
+  // Percentage change in integer basis points of the rate (no floats stored or sent).
+  const moveBp = sel && units !== null ? Math.round(((units - sel.units_per_usd) * 10000) / sel.units_per_usd) : 0;
+  const needsConfirm = Math.abs(moveBp) > CHANGE_CONFIRM_PCT * 100;
+  const problem =
+    !sel ? "Loading currencies…"
+    : units === null || units < 1 ? `Enter how much ${sel.code} one US dollar buys, with at most ${decimals} decimals.`
+    : units > 100_000_000 ? "That rate is above the limit."
+    : units === sel.units_per_usd ? "Nothing changed."
+    : reason.trim().length < 3 ? "Give a reason (at least 3 characters) for the audit log."
+    : needsConfirm && typed !== "CONFIRM" ? `This moves the ${sel.code} rate by ${(moveBp / 100).toFixed(1)}%. Type CONFIRM to proceed.`
+    : null;
+  const call = useAdminCall(
+    () => rpc("set_fx_rate", { p_currency: sel!.code, p_units_per_usd: units!, p_reason: reason.trim() }),
+    ["fx_rates", "currencies", "admin_stats", "audit_log"],
+    "New rate published. Open quotes at the old rate must be confirmed again.",
+    () => { setValue(""); setReason(""); setTyped(""); },
+  );
+  return (
+    <>
+      <Card title="Set an exchange rate" hint="A rate is how much of a currency one US dollar buys. Each change is a new, permanent rate version and never rewrites earlier transactions. Open quotes at the old rate are rejected with PRICE_CHANGED. The US dollar is fixed.">
+        <form className="grid gap-4 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (!problem) call.go(); }}>
+          <label className="grid gap-1 text-sm font-medium">Currency
+            <select className={input} value={sel?.code ?? ""} onChange={(e) => { setCode(e.target.value); setValue(""); setTyped(""); }}>
+              {editable.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
+            </select></label>
+          <label className="grid gap-1 text-sm font-medium">{sel ? `${sel.code} per 1 USD` : "Rate"}
+            <input className={input} inputMode="decimal" placeholder={sel ? decimal(sel.units_per_usd, decimals) : ""} value={value} onChange={(e) => setValue(e.target.value)} /></label>
+          <label className="grid gap-1 text-sm font-medium">Reason
+            <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+          {sel && units !== null && units >= 1 && units !== sel.units_per_usd && (
+            <div className="rounded-xl bg-muted p-4 text-sm sm:col-span-3" aria-live="polite">
+              <div className="font-semibold">Before → after</div>
+              <div>1 USD = {money(sel.units_per_usd, sel.code)} → <b>{money(units, sel.code)}</b> ({moveBp >= 0 ? "+" : ""}{(moveBp / 100).toFixed(1)}%)</div>
+            </div>
+          )}
+          {needsConfirm && (
+            <label className="grid gap-1 text-sm font-medium sm:col-span-3">Large change: type CONFIRM
+              <input className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>
+          )}
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+            <button type="submit" disabled={!!problem || call.pending} className={btn}>{call.pending ? "Publishing…" : "Publish new rate"}</button>
+            {problem && (value || reason) && <span className="text-sm text-muted-foreground">{problem}</span>}
+            {call.msg && <Status {...call.msg} />}
+          </div>
+        </form>
+      </Card>
+      <Card title="Rate history">
+        <div className="overflow-x-auto rounded-xl border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted text-left"><tr><th className="px-4 py-3">#</th><th className="px-4 py-3">Currency</th><th className="px-4 py-3">1 USD =</th><th className="px-4 py-3">From</th><th className="px-4 py-3">Reason</th></tr></thead>
+            <tbody>{(rates.data ?? []).map((r) => (
+              <tr key={r.id} className="border-t"><td className="px-4 py-3">{r.id}</td><td className="px-4 py-3">{r.currency}</td><td className="px-4 py-3">{money(r.units_per_usd, r.currency)}</td><td className="px-4 py-3">{new Date(r.effective_from).toLocaleString()}</td><td className="px-4 py-3">{r.reason}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </Card>
+    </>
+  );
+}
+
 
 /* ---------------------------------------------------------------- Integrity */
 export function IntegrityPanel() {

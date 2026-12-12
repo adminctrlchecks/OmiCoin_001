@@ -5,7 +5,7 @@ async function make(idx: number, prev: string, over: Partial<LedgerRow> = {}): P
   const base: LedgerRow = {
     idx, txid: "", type: idx === 0 ? "GENESIS" : "BUY", wallet: idx === 0 ? "OMI-GENESIS" : "OMIaaaa", amount: idx === 0 ? 0 : 10,
     price_cents: 100, fee_cents: idx === 0 ? 0 : 5, total_cents: idx === 0 ? 0 : 1005, coins_after: idx === 0 ? 0 : 10 * idx,
-    cash_after_cents: idx === 0 ? 0 : 1000000 - 1005 * idx, timestamp: `2026-01-01T00:00:0${idx}.000Z`, prev_hash: prev, ...over,
+    cash_after_cents: idx === 0 ? 0 : 1000000 - 1005 * idx, timestamp: `2026-01-01T00:00:0${idx}.000Z`, prev_hash: prev, currency: "USD", ...over,
   };
   base.txid = `0x${await sha256Hex(preimage(base))}`;
   return base;

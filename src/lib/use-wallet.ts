@@ -8,7 +8,11 @@ import { fetchMyWallet, type Wallet } from "./omi-queries";
 async function loadOrCreate(): Promise<Wallet> {
   const existing = await fetchMyWallet();
   if (existing) return existing;
-  return (await createWalletFn()) as unknown as Wallet;
+  await createWalletFn();
+  // Read it back so the new wallet arrives with all its currency balances.
+  const created = await fetchMyWallet();
+  if (!created) throw new Error("Your wallet could not be created.");
+  return created;
 }
 
 export function useWallet() {

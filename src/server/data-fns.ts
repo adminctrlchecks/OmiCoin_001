@@ -8,6 +8,9 @@ import type { Tx } from "./db.server";
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 export type PriceVersionRow = { id: number; price_cents: number; fee_bps: number; effective_from: string; reason: string | null };
+export type CurrencyRow = { code: string; name: string; decimals: number; fx_rate_id: number; units_per_usd: number; effective_from: string };
+export type FxRateRow = { id: number; currency: string; units_per_usd: number; effective_from: string; reason: string | null };
+const currencyCode = z.string().regex(/^[A-Z]{3,5}$/);
 type Rows = Record<string, Json>[];
 
 async function run<T>(needUser: boolean, fn: (tx: Tx, userId: string | null) => Promise<T>): Promise<T> {
@@ -47,7 +50,7 @@ export const listLedgerFn = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<PublicTx[]> => run(false, async (tx) => {
     const term = (data.q ?? "").replace(/[^A-Za-z0-9-]/g, "");
     const like = `%${term}%`;
-    return await tx`select idx, txid, type, wallet, amount, price_cents, fee_cents, total_cents, "timestamp" from public.ledger
+    return await tx`select idx, txid, type, wallet, amount, price_cents, fee_cents, total_cents, "timestamp", currency from public.ledger
       where ${data.wallet ? tx`wallet = ${data.wallet}` : tx`true`}
         and ${data.type ? tx`type = ${data.type}` : tx`true`}
         and ${term ? tx`(txid ilike ${like} or wallet ilike ${like})` : tx`true`}
@@ -58,7 +61,7 @@ export const listLedgerFn = createServerFn({ method: "GET" })
 export const myLedgerFn = createServerFn({ method: "GET" })
   .inputValidator(z.object({ limit: z.number().int().min(1).max(500) }))
   .handler(async ({ data }): Promise<OwnTx[]> => run(true, async (tx, uid) =>
-    await tx`select idx, txid, type, wallet, amount, price_cents, fee_cents, total_cents, coins_after, cash_after_cents, "timestamp"
+    await tx`select idx, txid, type, wallet, amount, price_cents, fee_cents, total_cents, coins_after, cash_after_cents, "timestamp", currency
       from public.ledger where wallet = (select address from public.wallets where user_id = ${uid})
       order by idx desc limit ${data.limit}` as unknown as OwnTx[]));
 
@@ -67,7 +70,7 @@ export const getTxFn = createServerFn({ method: "GET" })
   // value can't carry SQL or LIKE wildcards; the prefix match uses starts_with, not LIKE.
   .inputValidator(z.object({ txid: z.string().trim().toLowerCase().regex(/^0x([0-9a-f]{16}|[0-9a-f]{64})$/) }))
   .handler(async ({ data }) => run(false, async (tx) => {
-    const found = await tx`select idx, txid, type, wallet, amount, price_cents, fee_cents, total_cents, "timestamp" from public.ledger where starts_with(txid, ${data.txid}) order by idx limit 2`;
+    const found = await tx`select idx, txid, type, wallet, amount, price_cents, fee_cents, total_cents, "timestamp", currency from public.ledger where starts_with(txid, ${data.txid}) order by idx limit 2`;
     if (found.length > 1) throw Object.assign(new Error("That short ID matches more than one transaction. Use the full ID."), { code: "P0001" });
     const t = one<PublicTx>(found);
     if (!t) return null;
@@ -84,6 +87,18 @@ export const listPriceVersionsFn = createServerFn({ method: "GET" })
     ? await tx`select id, price_cents, fee_bps, effective_from, reason from public.price_versions order by id desc limit ${data.limit}`
     : await tx`select id, price_cents, fee_bps, effective_from, null as reason from public.price_versions order by id desc limit ${data.limit}`) as unknown as PriceVersionRow[]));
 
+/** Currencies with their current exchange rate (minor units per 1 US dollar). */
+export const listCurrenciesFn = createServerFn({ method: "GET" }).handler(async () =>
+  run(false, async (tx) => (await tx`select c.code, c.name, c.decimals, r.id as fx_rate_id, r.units_per_usd, r.effective_from
+    from public.currencies c cross join lateral public.current_fx_rate(c.code) r where r.id is not null order by c.sort`) as unknown as CurrencyRow[]));
+
+export const listFxRatesFn = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ limit: z.number().int().min(1).max(200) }))
+  // Like price changes, the reason for a rate change is an internal note: only admins get it.
+  .handler(async ({ data }) => run(false, async (tx, uid) => (await isAdmin(tx, uid)
+    ? await tx`select id, currency, units_per_usd, effective_from, reason from public.fx_rates order by id desc limit ${data.limit}`
+    : await tx`select id, currency, units_per_usd, effective_from, null as reason from public.fx_rates order by id desc limit ${data.limit}`) as unknown as FxRateRow[]));
+
 // Everyone sees when the ledger was checked and whether it passed; the technical details are for admins.
 export const listIntegrityFn = createServerFn({ method: "GET" }).handler(async () =>
   run(false, async (tx, uid) => (await isAdmin(tx, uid)
@@ -97,21 +112,25 @@ export const verifyLedgerFn = createServerFn({ method: "POST" }).handler(async (
   }));
 
 export const getQuoteFn = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ type: z.enum(["BUY", "SELL"]), amount: z.number().int().min(1).max(1_000_000_000) }))
-  .handler(async ({ data }) => run(false, async (tx) => one<{ r: Json }>(await tx`select public.get_quote(${data.type}, ${data.amount}) as r`)?.r ?? null));
+  .inputValidator(z.object({ type: z.enum(["BUY", "SELL"]), amount: z.number().int().min(1).max(1_000_000_000), currency: currencyCode.default("USD") }))
+  .handler(async ({ data }) => run(false, async (tx) => one<{ r: Json }>(await tx`select public.get_quote(${data.type}, ${data.amount}, ${data.currency}::text) as r`)?.r ?? null));
 
 /* ------------------------------------------------------------------------------------------ signed-in reads/writes */
+// USD is wallets.cash_cents; the other currencies come from wallet_balances (minor units, keyed by code).
 export const getMyWalletFn = createServerFn({ method: "GET" }).handler(async () =>
-  run(true, async (tx, uid) => one<{ address: string; coins: number; cash_cents: number; created_at: string }>(
-    await tx`select address, coins, cash_cents, created_at from public.wallets where user_id = ${uid}`) ?? null));
+  run(true, async (tx, uid) => one<{ address: string; coins: number; cash_cents: number; created_at: string; balances: Record<string, number> }>(
+    await tx`select w.address, w.coins, w.cash_cents, w.created_at,
+      coalesce((select json_object_agg(b.currency, b.amount) from public.wallet_balances b where b.wallet = w.address), '{}'::json) as balances
+      from public.wallets w where w.user_id = ${uid}`) ?? null));
 
 export const createWalletFn = createServerFn({ method: "POST" }).handler(async () =>
   run(true, async (tx) => one<{ r: Json }>(await tx`select public.create_wallet() as r`)?.r ?? null));
 
 export const executeTradeFn = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ type: z.enum(["BUY", "SELL"]), amount: z.number().int().min(1).max(1_000_000_000), priceVersionId: z.number().int().min(1), idempotencyKey: z.string().min(8).max(100) }))
+  .inputValidator(z.object({ type: z.enum(["BUY", "SELL"]), amount: z.number().int().min(1).max(1_000_000_000), priceVersionId: z.number().int().min(1), idempotencyKey: z.string().min(8).max(100),
+    currency: currencyCode.default("USD"), fxRateId: z.number().int().min(1).optional() }))
   .handler(async ({ data }) => run(true, async (tx) => one<{ r: Json }>(
-    await tx`select public.execute_trade(${data.type}, ${data.amount}, ${data.priceVersionId}, ${data.idempotencyKey}) as r`)?.r ?? null));
+    await tx`select public.execute_trade(${data.type}, ${data.amount}, ${data.priceVersionId}, ${data.idempotencyKey}, ${data.currency}::text, ${data.fxRateId ?? null}::bigint) as r`)?.r ?? null));
 
 export const getProfileFn = createServerFn({ method: "GET" }).handler(async () =>
   run(true, async (tx, uid) => one<{ display_name: string | null }>(await tx`select display_name from public.profiles where user_id = ${uid}`) ?? null));
@@ -136,6 +155,7 @@ const ADMIN = {
   admin_stats:            { shape: z.object({}), kind: "one" },
   admin_wallets:          { shape: z.object({ p_search: z.string().max(100), p_limit: z.number().int().min(1).max(200) }), kind: "rows" },
   set_price:              { shape: z.object({ p_price_cents: z.number().int().min(1).max(2_000_000_000), p_fee_bps: z.number().int().min(0).max(1000), p_reason: reason }), kind: "one" },
+  set_fx_rate:            { shape: z.object({ p_currency: currencyCode, p_units_per_usd: z.number().int().min(1).max(100_000_000), p_reason: reason }), kind: "one" },
   set_trading:            { shape: z.object({ p_enabled: z.boolean(), p_reason: z.string().trim().max(500) }), kind: "one" },
   set_wallet_frozen:      { shape: z.object({ p_address: z.string().min(1).max(100), p_frozen: z.boolean(), p_reason: z.string().trim().max(500) }), kind: "void" },
   adjust_supply:          { shape: z.object({ p_delta: z.number().int().refine((n) => n !== 0), p_reason: reason }), kind: "one" },

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { short, shortId, timeAgo, usd, type PublicTx } from "@/lib/omi";
+import { money, short, shortId, timeAgo, type PublicTx } from "@/lib/omi";
 import { CoinAmount } from "./CoinAmount";
 
 export function TypeBadge({ type }: { type: string }) {
@@ -28,7 +28,7 @@ export function TxTable({ rows, showWallet = true, empty = "No transactions yet.
               <td className="px-4 py-3"><TypeBadge type={t.type} /></td>
               {showWallet && <td className="px-4 py-3 font-mono text-muted-foreground" title={t.wallet}>{short(t.wallet, 7, 5)}</td>}
               <td className={`px-4 py-3 ${r}`}><CoinAmount value={t.amount} /></td>
-              <td className={`px-4 py-3 ${r} font-semibold`}>{usd(t.total_cents)}</td>
+              <td className={`px-4 py-3 ${r} font-semibold`}>{money(t.total_cents, t.currency)}</td>
               <td className="px-4 py-3 text-muted-foreground" title={new Date(t.timestamp).toLocaleString("en-US")}>{timeAgo(t.timestamp)}</td>
             </tr>
           ))}

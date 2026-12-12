@@ -63,7 +63,7 @@ function Ledger() {
       <PageHead crumb="Explorer" title="Ledger">Every OMI transaction, newest first. Search by transaction ID or wallet address.</PageHead>
       <section className="mx-auto max-w-6xl px-5 py-12">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {[["Transactions", num(s.transactions)], ["Coins bought", num(s.bought)], ["Coins sold", num(s.sold)], ["Fees collected", usd(s.feesCents)]].map(([l, v]) => (
+          {[["Transactions", num(s.transactions)], ["Coins bought", num(s.bought)], ["Coins sold", num(s.sold)], ["Fees collected (USD)", usd(s.feesCents)]].map(([l, v]) => (
             <div key={l} className="rounded-2xl border bg-card p-5 shadow-soft"><div className="text-sm text-muted-foreground">{l}</div><div className="mt-1 text-2xl font-extrabold">{v}</div></div>
           ))}
         </div>

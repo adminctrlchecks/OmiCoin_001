@@ -8,18 +8,18 @@ import {
 } from "./trade-contract";
 
 const storageKey = "omi_pending_order";
-export function useTrade(type: "BUY" | "SELL", amount: number, valid: boolean, userId: string | undefined) {
+export function useTrade(type: "BUY" | "SELL", amount: number, valid: boolean, userId: string | undefined, currency = "USD") {
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<LedgerRow | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const pending = useRef<PendingOrder | null>(null);
-  const quoteKey = ["trade-quote", type, amount] as const;
+  const quoteKey = ["trade-quote", type, amount, currency] as const;
   const quote = useQuery({
     queryKey: quoteKey,
     queryFn: async () => {
       let data: unknown;
-      try { data = await getQuoteFn({ data: { type, amount } }); } catch { throw new Error("The quote couldn't be loaded. Please try again."); }
+      try { data = await getQuoteFn({ data: { type, amount, currency } }); } catch { throw new Error("The quote couldn't be loaded. Please try again."); }
       return quoteResultSchema.parse(data);
     },
     enabled: valid, staleTime: 20_000, refetchInterval: 25_000,
@@ -50,22 +50,24 @@ export function useTrade(type: "BUY" | "SELL", amount: number, valid: boolean, u
     mutationFn: async (order: PendingOrder) => {
       const data = await executeTradeFn({ data: {
         type: order.type, amount: order.amount, priceVersionId: order.priceVersionId, idempotencyKey: order.idempotencyKey,
+        currency: order.currency, ...(order.fxRateId ? { fxRateId: order.fxRateId } : {}),
       } });
       return executionResultSchema.parse(data);
     },
     onSuccess: (result, order) => {
       clearPending();
       if (!result.ok) {
-        setError(tradeMessage(result.code));
+        setError(tradeMessage(result.code, result.currency ?? order.currency));
         if (result.code === "PRICE_CHANGED" && result.quote) {
-          qc.setQueryData(["trade-quote", order.type, order.amount], result.quote);
+          qc.setQueryData(["trade-quote", order.type, order.amount, order.currency], result.quote);
           void qc.invalidateQueries({ queryKey: ["config"] });
+          void qc.invalidateQueries({ queryKey: ["currencies"] });
         }
         return;
       }
       setError(null);
       setReceipt(result.tx);
-      for (const name of ["wallet", "ledger", "stats"]) void qc.invalidateQueries({ queryKey: [name] });
+      for (const name of ["wallet", "ledger", "my-ledger", "stats"]) void qc.invalidateQueries({ queryKey: [name] });
     },
     onError: () => {
       setUncertain(true);
@@ -79,13 +81,16 @@ export function useTrade(type: "BUY" | "SELL", amount: number, valid: boolean, u
     if (!valid) { setError(tradeMessage("INVALID_AMOUNT")); return; }
     const q = quote.data;
     if (!q) { setError("Wait for your quote to load, then confirm again."); return; }
-    if (!q.ok) { setError(tradeMessage(q.code)); return; }
+    if (!q.ok) { setError(tradeMessage(q.code, currency)); return; }
     if (!quoteIsFresh(q, Date.now())) {
       await quote.refetch();
       setError("Your quote expired. Review the refreshed quote, then confirm again.");
       return;
     }
-    const order: PendingOrder = { userId, type, amount, priceVersionId: q.price_version_id, idempotencyKey: crypto.randomUUID() };
+    const order: PendingOrder = {
+      userId, type, amount, currency: q.currency, ...(q.fx_rate_id ? { fxRateId: q.fx_rate_id } : {}),
+      priceVersionId: q.price_version_id, idempotencyKey: crypto.randomUUID(),
+    };
     pending.current = order;
     try { sessionStorage.setItem(storageKey, JSON.stringify(order)); } catch { /* Same-page retry remains safe. */ }
     setError(null);
@@ -93,7 +98,9 @@ export function useTrade(type: "BUY" | "SELL", amount: number, valid: boolean, u
   }
   const serverQuote = quote.data?.ok ? quote.data : null;
   return {
-    submit, receipt, setReceipt, error: error ?? (quote.isError ? "The quote couldn't be loaded. Please try again." : quote.data && !quote.data.ok ? tradeMessage(quote.data.code) : null),
+    submit, receipt, setReceipt, error: error ?? (quote.isError ? "The quote couldn't be loaded. Please try again." : quote.data && !quote.data.ok ? tradeMessage(quote.data.code, currency) : null),
+    /** Currency of the order whose result is unknown, so the screen can switch to it for the retry. */
+    pendingCurrency: pending.current?.currency ?? null,
     clearError: () => setError(null), quote: serverQuote, quoteLoading: quote.isFetching,
     pending: execute.isPending, uncertain, locked: execute.isPending || uncertain,
   };

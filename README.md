@@ -107,7 +107,9 @@ All admin writes are SECURITY DEFINER functions that check `has_role(auth.uid(),
   tail-only cleanup that aborts unless the original rows are byte-for-byte unchanged. Last result: 22/22.
 - Database acceptance tests (each rolls back), run as the cluster superuser against the local database:
   `Get-Content src\test\step9-database.sql -Raw | docker exec -i omicoin-pg psql -U postgres -d omicoin -v ON_ERROR_STOP=1 -q`
-  (`step9-database.sql` needs one admin user; `step4-database.sql` needs `set omi.test_user = '<uuid of a confirmed account with no trades>';` first).
+  (`step9-database.sql` needs one admin user; `step4-database.sql` and `step10-currency-database.sql` need `set omi.test_user = '<uuid of a confirmed account with no trades>';` first).
+  `step10-currency-database.sql` covers the currencies: starting balances, the shared INR preimage vector, buying in INR, selling into BTC, stale or missing rates, private balances and admin-only rate changes.
+- Currencies: wallets hold USD (`wallets.cash_cents`) plus INR, EUR, USDT and BTC (`wallet_balances`) as test amounts. Rates are set in the admin console (Exchange rates tab). The first rates are placeholders (₹85.00, €0.92, 1.00 USDT, 0.00001000 BTC per dollar): set real ones before relying on them.
 
 ## Deploying
 `deploy/OMICOIN-SERVER-PLAN.md` is the written plan and `deploy/native/` holds the cluster config, role/database bootstrap and

@@ -4,7 +4,7 @@ import { CheckCircle2 } from "lucide-react";
 import { PageHead } from "@/components/site/SiteLayout";
 import { CopyButton, TypeBadge } from "@/components/site/TxTable";
 import { txQuery } from "@/lib/omi-queries";
-import { num, shortId, usd } from "@/lib/omi";
+import { CURRENCY_INFO, money, num, shortId } from "@/lib/omi";
 
 export const Route = createFileRoute("/tx/$txid")({
   loader: async ({ context: { queryClient }, params }) => {
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/tx/$txid")({
     meta: loaderData
       ? [
           { title: `${loaderData.type} ${num(loaderData.amount)} OMI · Transaction ${loaderData.txid.slice(0, 12)}… · Omicoin` },
-          { name: "description", content: `Omicoin transaction ${loaderData.txid}: type, wallet, amount, price, fee, total and time.` },
+          { name: "description", content: `Omicoin transaction ${loaderData.txid}: type, wallet, amount, currency, price, fee, total and time.` },
           { property: "og:title", content: `Omicoin transaction ${loaderData.txid.slice(0, 12)}…` },
           { property: "og:description", content: "Type, amount, price, fee, total and time of this OMI transaction." },
           { property: "og:type", content: "article" },
@@ -64,9 +64,10 @@ function TxPage() {
     ["Type", <TypeBadge key="t" type={tx.type} />],
     ["Wallet", <span key="w" className="break-all font-mono">{tx.wallet}</span>],
     ["Amount", `${num(tx.amount)} OMI`],
-    ["Price", usd(tx.price_cents)],
-    ["Fee", usd(tx.fee_cents)],
-    ["Total", usd(tx.total_cents)],
+    ["Currency", `${CURRENCY_INFO[tx.currency]?.name ?? tx.currency} (${tx.currency})`],
+    ["Price", money(tx.price_cents, tx.currency)],
+    ["Fee", money(tx.fee_cents, tx.currency)],
+    ["Total", money(tx.total_cents, tx.currency)],
     // Fixed locale and time zone, so the server and the browser render the same text.
     ["Time", `${new Date(tx.timestamp).toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "medium" })} UTC`],
   ];

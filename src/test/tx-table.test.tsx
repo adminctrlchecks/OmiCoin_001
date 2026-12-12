@@ -8,7 +8,7 @@ import type { LedgerRow } from "@/lib/omi";
 const row = (idx: number, type: string, amount: number, price: number, fee: number, total: number): LedgerRow => ({
   idx, txid: `0x${String(idx).repeat(64).slice(0, 64)}`, type, wallet: idx === 0 ? "OMI-GENESIS" : "OMIabcdef0123456789",
   amount, price_cents: price, fee_cents: fee, total_cents: total, coins_after: 0, cash_after_cents: 0,
-  timestamp: "2026-12-07T08:46:02.522Z", prev_hash: "0".repeat(64),
+  timestamp: "2026-12-07T08:46:02.522Z", prev_hash: "0".repeat(64), currency: "USD",
 });
 
 // Newest first, as the ledger returns them: a sell at $1.33, a buy at $1.00, then the genesis record.
@@ -34,6 +34,15 @@ describe("TxTable", () => {
     // Price and fee are not listed (they stay on the transaction page).
     expect(within(table).queryByText("$1.33")).toBeNull();
     expect(within(table).queryByText("$2.50")).toBeNull();
+  });
+
+  it("shows each total in its own currency", async () => {
+    const btc = { ...row(3, "BUY", 100, 1000, 500, 100500), currency: "BTC" };
+    const inr = { ...row(4, "SELL", 100, 8500, 4250, 845750), currency: "INR" };
+    const table = await renderTable({ rows: [inr, btc] });
+    const body = within(table).getAllByRole("row").slice(1);
+    expect(body[0]).toHaveTextContent("₹8,457.50");
+    expect(body[1]).toHaveTextContent("0.00100500 BTC");
   });
 
   it("drops the wallet column on personal pages", async () => {

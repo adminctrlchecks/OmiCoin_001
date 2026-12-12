@@ -1,9 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
-import { getConfigFn, getMyWalletFn, getStatsFn, getTxFn, listIntegrityFn, listLedgerFn, myLedgerFn } from "@/server/data-fns";
+import { getConfigFn, getMyWalletFn, getStatsFn, getTxFn, listCurrenciesFn, listIntegrityFn, listLedgerFn, myLedgerFn, type CurrencyRow } from "@/server/data-fns";
 import type { CoinConfig, OwnTx, PublicTx } from "./omi";
 
 export interface Stats { transactions: number; bought: number; sold: number; circulating: number; maxSupply: number; treasury: number; feesCents: number; wallets: number }
-export interface Wallet { address: string; coins: number; cash_cents: number; created_at: string }
+/** balances: minor units per currency code, USD included (from cash_cents). */
+export interface Wallet { address: string; coins: number; cash_cents: number; created_at: string; balances: Record<string, number> }
 export interface VerifyResult { ok: boolean; checked: number; badIndex?: number; reason?: string }
 
 const LIVE = 5000;
@@ -11,6 +12,14 @@ const LIVE = 5000;
 export const configQuery = queryOptions({
   queryKey: ["config"],
   queryFn: (): Promise<CoinConfig> => getConfigFn(),
+  staleTime: 5_000,
+  refetchInterval: 10_000,
+});
+
+/** Currencies in display order, each with its current rate (minor units per 1 US dollar). */
+export const currenciesQuery = queryOptions({
+  queryKey: ["currencies"],
+  queryFn: (): Promise<CurrencyRow[]> => listCurrenciesFn(),
   staleTime: 5_000,
   refetchInterval: 10_000,
 });
@@ -48,7 +57,8 @@ export const txQuery = (txid: string) =>
   });
 
 export async function fetchMyWallet(): Promise<Wallet | null> {
-  return (await getMyWalletFn()) as Wallet | null;
+  const w = await getMyWalletFn();
+  return w ? { ...w, balances: { ...(w.balances ?? {}), USD: w.cash_cents } } : null;
 }
 
 // The detail fields arrive only for admins.

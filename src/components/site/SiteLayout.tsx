@@ -16,7 +16,7 @@ const NAV = [
 ] as const;
 
 // Wallet balances are test amounts. Show TEST_AMOUNT_NOTE wherever wallet balances appear; DISCLAIMER is for the legal pages.
-export const TEST_AMOUNT_NOTE = "Test amount: not real money and can't be withdrawn.";
+export const TEST_AMOUNT_NOTE = "Test amounts: not real money and can't be withdrawn.";
 export const DISCLAIMER = "Wallet balances on Omicoin are test amounts. They are not real money and can't be withdrawn or exchanged, and OMI is not an investment.";
 
 function Logo({ light }: { light?: boolean }) {
