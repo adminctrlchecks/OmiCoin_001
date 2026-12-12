@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ArrowRight, CalendarCheck, Coins, Eye, History, ShieldCheck, Tag, Zap } from "lucide-react";
+import { ArrowRight, CalendarCheck, Eye, History, ShieldCheck, Vault, Zap } from "lucide-react";
 import { CoinLogo } from "@/components/site/CoinLogo";
 import { TxTable } from "@/components/site/TxTable";
 import { configQuery, ledgerQuery, statsQuery } from "@/lib/omi-queries";
@@ -33,10 +33,10 @@ function Home() {
   const txs = rows.filter((r) => r.type !== "GENESIS").slice(0, 8);
 
   const pillars = [
-    [<Zap key="z" />, "Instant settlement", "Orders confirm in seconds and appear on the public ledger straight away."],
-    [<Coins key="c" />, "Fixed supply", `${num(s.maxSupply)} OMI in total. Every coin in circulation is accounted for on the ledger.`],
-    [<Tag key="t" />, "Clear pricing", `One published price and a flat ${pct(cfg.fee_bps)} fee. You see the full cost before you confirm.`],
-    [<ShieldCheck key="s" />, "Permanent records", "Once recorded, a transaction is never edited or deleted."],
+    [<Zap key="z" />, "Instant settlement", "Your order confirms within seconds and shows up on the public ledger straight away. No pending trades, no waiting."],
+    [<Eye key="e" />, "Fully transparent", "Every buy and sell sits on a public ledger. Anyone can look it up, and they don't need an account."],
+    [<Vault key="v" />, "Secured depository", "Your OMI is held in a secure depository built to keep your holdings safe and protect them from unauthorized access."],
+    [<ShieldCheck key="s" />, "Permanent records", "Once a transaction is recorded, it stays exactly as it is. It can never be edited or deleted."],
   ] as const;
 
   const steps = [
@@ -46,7 +46,6 @@ function Home() {
   ] as const;
 
   const openness = [
-    [<Eye key="e" />, "Public ledger", "Every buy and sell can be viewed by anyone, without an account."],
     [<History key="h" />, "Recorded price history", "Each price or fee change is a new, permanent entry. Nothing is edited in place."],
     [<CalendarCheck key="d" />, "Daily integrity checks", "Every record is checked daily, and the latest result is shown on the ledger."],
   ] as const;
@@ -119,7 +118,7 @@ function Home() {
           <div className={eyebrow}>Transparency</div>
           <h2 className="mt-3 text-3xl font-extrabold sm:text-4xl">Open by default</h2>
           <p className="mt-3 mb-12 max-w-2xl text-lg text-muted-foreground">You don't have to take our word for it. Everything that matters is public and can be checked.</p>
-          <div className="grid gap-6 md:grid-cols-3">
+          <div className="grid gap-6 md:grid-cols-2">
             {openness.map(([i, t, d]) => (
               <div key={t} className="rounded-2xl border bg-card p-6 shadow-soft">
                 <div className="mb-4 grid size-11 place-items-center rounded-xl bg-accent text-accent-foreground [&_svg]:size-5">{i}</div>
