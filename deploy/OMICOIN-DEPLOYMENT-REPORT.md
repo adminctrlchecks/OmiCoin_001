@@ -150,3 +150,17 @@ Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output &
 | Not verified | server-side output listed above |
 
 Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-e0cd288 .output && git checkout --detach e0cd2888b786baf0240bc6a8ce36e2f32d891f2b && pm2 restart omicoin-web'`
+
+### 2026-12-12: `6ea1362`, internal system details hidden from public pages and data
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `6ea13628728bc41091ca7d0a71a0df58c3aa9cdd` |
+| Rollback SHA | `cf145ed18c793a42d75106b60939a1b2e07e0719` |
+| What changed | `faf8ffd`: `/developers` removed (footer link and Home buttons too); How it works without the transaction-ID and chain sections; transaction page without the hash proof, record number, previous hash and balances after; Ledger without the in-browser check, head hash and record numbers; plain wording instead of tamper-evident / SHA-256; Coin page without the version column; readable Wallet CSV. Server functions: public ledger and transaction reads return only displayed fields, new signed-in `myLedgerFn` for the owner's history with balances, price-change reasons and integrity details only for admins, `verifyLedgerFn` returns only ok and count. Also ships `6ea1362` (release log) |
+| Migrations / env / lockfile | none / none / unchanged |
+| Tests | no CI in the repo; run locally before the commit: `tsc` ok, eslint ok, vitest 40/40, `vite build` ok; `myLedgerFn` query tested in a rolled-back transaction as `authenticated` (owner sees own rows with balances, another user sees none) |
+| How deployed | run by the owner as root through `sudo -iu omicoin bash -s` (deploy key locked), same steps as `cf145ed`; expected backup `/home/omicoin/release-backups/output-cf145ed/` plus `output-cf145ed-<UTC>.tar.gz` |
+| Checks (from here) | the owner did not share the server output, so PM2 status, restart count, test-run results and server HEAD were not seen. Public site: new bundle `index-DzST_L99.js`; `/ /learn /ledger /coin /auth /trade /disclaimer` 200, `/developers` 404, `www` 301; no technical wording in page HTML or text; Home has no Open-by-default buttons and no Developers footer link; Ledger shows only Verify ledger and "Last checked … · all records valid"; transaction page shows Status, Type, Wallet, Amount, Price, Fee, Total, Time; Coin page fee "0.5% per order", no version column. Data responses: ledger list fields idx, txid, type, wallet, amount, price_cents, fee_cents, total_cents, timestamp; integrity id, checked_at, ok, checked; price history without the reason text; no console errors from the new bundle |
+| Not verified | server-side output listed above; signed-in Wallet page (history, chart, CSV) on the live site |
+
+Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-cf145ed .output && git checkout --detach cf145ed18c793a42d75106b60939a1b2e07e0719 && pm2 restart omicoin-web'`
