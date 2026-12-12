@@ -181,3 +181,19 @@ Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output &
 | Follow-up | set real exchange rates in the admin console (the seeded ones are placeholders) |
 
 Rollback (code only): `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-6ea1362 .output && git checkout --detach 6ea13628728bc41091ca7d0a71a0df58c3aa9cdd && pm2 restart omicoin-web'`. Restoring the database dump is a last resort (it would remove anything recorded after the migration) and should be prepared separately.
+
+### 2026-12-12: `ab9d3ea`, admin Users tab (migration 0010)
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `ab9d3ea9a3f384cb16959f8ad9a489e53c761386` |
+| Rollback SHA | `a9d675c686c572f522e6bf7bdb78a98dda421f2f` (code only; it doesn't use the new functions) |
+| What changed | `a3e1891`: migration `0010_admin_user_management.sql` (SHA-256 `051bcc914804e07c970bc3444fce6b322525de1cf9a706b37ecd0a973a752d43`, in the manifest) adds three admin-only functions, `admin_users`, `admin_user_detail` and `set_user_admin` (reason required, confirmed email to grant, never the caller's own role, never the last admin, advisory lock with re-check, audited as `role.grant_admin` / `role.remove_admin`); no table, column or data change. Admin console: Wallets tab replaced by Users (list, details window, Make / Remove admin, Freeze / Unfreeze). Also ships `ab9d3ea` (release log) |
+| Approval | migration list and backup plan shown to the owner and approved ("yes") before the block was given |
+| Migrations / env / lockfile | 0010 only / none / unchanged |
+| Tests | no CI; locally before the commit: `tsc` ok, eslint ok, vitest 51/51, `vite build` ok; database tests (rolled back) step4, step9 (temporary admin), step10 and new `step11-admin-users-database.sql` (6 checks) PASS; two-session race of admins removing each other left exactly one admin; local site: Users list and details, own-role block, grant by typed email and removal, both audited |
+| How deployed | run by the owner as root through `sudo -iu omicoin bash -s`, same steps as `a9d675c`: checks (server on `a9d675c`, 0009 last applied, chain valid, admin count recorded), `deploy/migrate.sh` from the release archive with `OMI_BACKUP_DIR=/home/omicoin/release-backups/db-before-0010-<UTC>`, post-migration checks (same record count, chain valid, 3 functions, same admin count), build, test run, swap, `pm2 restart omicoin-web` |
+| Backups | database dump in `/home/omicoin/release-backups/db-before-0010-<UTC>/` (exact name not seen); previous build in `/home/omicoin/release-backups/output-a9d675c/` |
+| Checks (from here) | the owner did not share the server output, so the migration and backup lines, PM2 status and restart count were not seen. Public site: new bundle `index-B8uvvyuG.js`; `/ /ledger /coin /trade /auth /admin` 200, `www` 301; the deployed admin chunk `admin-Bf_E1Ngn.js` contains the Users tab (Make admin, Remove admin, own-role block, `admin_user_detail`, `set_user_admin`); Verify ledger: all 5 records valid; stats unchanged (4 transactions, 1,200 bought, $6.00 fees); no console errors from the new bundle |
+| Not verified | server-side output listed above; the Users tab signed in as the live admin |
+
+Rollback (code only): `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-a9d675c .output && git checkout --detach a9d675c686c572f522e6bf7bdb78a98dda421f2f && pm2 restart omicoin-web'`
