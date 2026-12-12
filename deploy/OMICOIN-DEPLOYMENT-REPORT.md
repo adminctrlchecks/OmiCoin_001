@@ -197,3 +197,19 @@ Rollback (code only): `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -
 | Not verified | server-side output listed above; the Users tab signed in as the live admin |
 
 Rollback (code only): `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-a9d675c .output && git checkout --detach a9d675c686c572f522e6bf7bdb78a98dda421f2f && pm2 restart omicoin-web'`
+
+### 2026-12-12: `a28f1a2`, currency management (migration 0011)
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `a28f1a262e991f1bbcf02039049b2d467a9cdd1e` |
+| Rollback SHA | `ab9d3ea9a3f384cb16959f8ad9a489e53c761386` (code only; it works with the migrated database: same function signatures, all currencies active) |
+| What changed | `a28f1a2`: migration `0011_currency_management.sql` (SHA-256 `1afb120b29f2591b8d30d2b258bc05ed173857bf92e0de378d430e75d8da7187`, in the manifest): `currencies` gains `prefix`/`suffix`, `active` (USD always on), `grant_new_wallets`, `created_at`; guard trigger keeps code and decimals fixed and blocks deletes; new admin functions `add_currency` (new currencies start inactive, optional wallet grant) and `set_currency_active` (tail lock), helper `tradable_fx_rate`; `get_quote`/`execute_trade`/`create_wallet` regenerated from 0009 with one changed line each. App: display rules loaded from the database at the root route; Buy / Sell and Coin show active currencies; Wallet shows paused balances; admin Exchange rates tab gains the Currencies list (switches) and Add a currency |
+| Approval | migration list and backup plan shown to the owner and approved ("yes") before the block was given |
+| Migrations / env / lockfile | 0011 only / none / unchanged |
+| Tests | no CI; locally before the commit: `tsc` ok, eslint ok, vitest 52/52, `vite build` ok; database tests (rolled back) step4, step9 (temporary admin), step10 (made robust to admin-added currencies), step11 and new `step12-currency-management-database.sql` (8 checks) PASS; existing record hashes identical across the migration; local site: added a test currency TEST (3 decimals), off then on, bought 10 OMI for 25.125 TEST, off again (hidden from Buy / Sell, balance kept as paused), Verify ledger valid |
+| How deployed | run by the owner as root through `sudo -iu omicoin bash -s`, same steps as `ab9d3ea`: checks (server on `ab9d3ea`, 0010 last applied, chain valid, currency list recorded), `deploy/migrate.sh` from the release archive with `OMI_BACKUP_DIR=/home/omicoin/release-backups/db-before-0011-<UTC>`, post-migration checks (same record count, chain valid, 3 functions, same 5 currencies all active, INR quote ok), build, test run, swap, `pm2 restart omicoin-web` |
+| Backups | database dump in `/home/omicoin/release-backups/db-before-0011-<UTC>/` (exact name not seen); previous build in `/home/omicoin/release-backups/output-ab9d3ea/` |
+| Checks (from here) | the owner did not share the server output, so the migration and backup lines, PM2 status and restart count were not seen. Public site: new bundle `index-CYwCsn2F.js`; `/ /ledger /coin /trade /auth /admin` 200, `www` 301; page data carries the new columns (5 currencies active, prefixes $, ₹, €, `grant_new_wallets`), so 0011 is applied; Coin page lists the 5 active currencies; Buy / Sell picker shows the 5 and quotes 100 OMI as 0.00100500 BTC; Verify ledger: all 5 records valid; stats unchanged (4 transactions, 1,200 bought, $6.00 fees); deployed admin chunk `admin-DeSOcJz5.js` contains Add a currency, Switch on/off, `add_currency`, `set_currency_active`; no console errors from the new bundle |
+| Not verified | server-side output listed above; the admin Exchange rates tab signed in as the live admin |
+
+Rollback (code only): `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-ab9d3ea .output && git checkout --detach ab9d3ea9a3f384cb16959f8ad9a489e53c761386 && pm2 restart omicoin-web'`
