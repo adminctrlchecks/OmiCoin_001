@@ -91,15 +91,17 @@ The admin console is at `/admin`. Grant the first admin by SQL (see First admin)
 | Task | Where | What happens |
 | --- | --- | --- |
 | Add a currency | Exchange rates → Add a currency | Code, name, symbol, decimals, starting rate and whether wallets get the starting cash's worth; type the code to confirm. It starts switched off. Code and decimals can never change, and currencies are never deleted. Audited as `currency.add`. |
-| Switch a currency on or off | Exchange rates → Currencies | Needs a reason. Off: hidden from Buy / Sell, quotes and orders refused (`CURRENCY_UNAVAILABLE`); balances and past transactions are kept and shown as paused. USD is always on. Audited as `currency.activate` / `currency.deactivate`. |
+| Switch a currency on or off | Exchange rates → Currencies | One click (no reason box; the console records "Switched on/off in the admin console"). Off: hidden from Buy / Sell, quotes and orders refused (`CURRENCY_UNAVAILABLE`); balances and past transactions are kept and shown as paused. USD is always on. Audited as `currency.activate` / `currency.deactivate`. |
 | Change price or fee | Price & fee | New immutable `price_versions` row; old ledger records keep their price; open quotes get `PRICE_CHANGED`. Moves over 20% need typing CONFIRM. |
-| Pause or resume trading | Trading | `execute_trade` returns `TRADING_PAUSED`; a public banner shows the reason. |
+| Pause or resume trading | Trading | `execute_trade` returns `TRADING_PAUSED`; a banner shows on every page with an optional message for visitors (default: "We're making updates. Please check back soon."). Resume is one click. |
 | See a user's details | Users → View | Account (email, display name, joined, email confirmed, last sign-in, devices signed in), wallet, every balance and the last 10 transactions. Password hashes, session tokens and email links are never returned. |
-| Make or remove an admin | Users → View | Needs a reason; making an admin also needs a confirmed email and typing that email. You can't change your own role, and the last admin can't be removed. Applies from the user's next action. Audited as `role.grant_admin` / `role.remove_admin`. |
+| Make or remove an admin | Users → View | Making an admin needs a confirmed email and typing that email; removing is one click. You can't change your own role, and the last admin can't be removed. Applies from the user's next action. Audited as `role.grant_admin` / `role.remove_admin`. |
 | Freeze a wallet | Users → View | `execute_trade` returns `WALLET_FROZEN`. Balances cannot be edited. |
 | Issue or burn supply | Supply | Moves max supply and the treasury together; circulating supply is unchanged. Needs CONFIRM. |
 | Verify the ledger | Integrity | Recomputes every hash, stores the result and head hash (public history). |
-| Review actions | Audit log | Every admin action with actor, time, reason, before and after. |
+| Review actions | Audit log | Every admin action with actor, time, a note, before and after. |
+
+Admins don't type reasons: the audit log already records who did what and when, and the console adds a short note itself (for example "Changed in the admin console"). The database functions still require that note, so a change can't be recorded without one. Safety confirmations stay where a mistake is costly: typing CONFIRM for price or rate moves over 20% and for supply changes, typing the code to add a currency, and typing the user's email to make them an admin.
 
 All admin writes are SECURITY DEFINER functions that check `has_role(auth.uid(),'admin')` and write to the append-only
 `audit_log`. The browser can only call an allowlist of them (`adminRpcFn`), each with strict argument validation.

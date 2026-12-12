@@ -22,7 +22,7 @@ const TABS = [
 function Admin() {
   return (
     <>
-      <PageHead crumb="Admin" title="Admin console">Every change here is validated on the server, needs a reason, and is written to the audit log.</PageHead>
+      <PageHead crumb="Admin" title="Admin console">Every change here is checked on the server and written to the audit log.</PageHead>
       <section className="mx-auto max-w-6xl px-5 py-10">
         <Tabs defaultValue="overview">
           <TabsList className="mb-6 flex h-auto flex-wrap justify-start gap-1">

@@ -89,7 +89,6 @@ export function PricePanel() {
   const current = prices.data?.[0];
   const [price, setPrice] = useState("");
   const [fee, setFee] = useState("");
-  const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
   const cents = price === "" ? current?.price_cents ?? null : parseScaled(price, 2);
   const bps = fee === "" ? current?.fee_bps ?? null : parseScaled(fee, 2);
@@ -100,15 +99,14 @@ export function PricePanel() {
     cents === null || cents < 1 ? "Price must be at least $0.01, with at most 2 decimals."
     : cents > 100_000_000 ? "Price is above the $1,000,000.00 limit."
     : bps === null || bps > 1000 ? "Fee must be between 0% and 10%, with at most 2 decimals."
-    : reason.trim().length < 3 ? "Give a reason (at least 3 characters) for the audit log."
     : current && cents === current.price_cents && bps === current.fee_bps ? "Nothing changed."
     : needsConfirm && typed !== "CONFIRM" ? `This moves the price by ${(moveBp / 100).toFixed(1)}%. Type CONFIRM to proceed.`
     : null;
   const call = useAdminCall(
-    () => rpc("set_price", { p_price_cents: cents!, p_fee_bps: bps!, p_reason: reason.trim() }),
+    () => rpc("set_price", { p_price_cents: cents!, p_fee_bps: bps!, p_reason: "Changed in the admin console" }),
     ["price_versions", "config", "stats", "admin_stats"],
     "New price published. Existing ledger records keep the price they were made at.",
-    () => { setPrice(""); setFee(""); setReason(""); setTyped(""); },
+    () => { setPrice(""); setFee(""); setTyped(""); },
   );
   return (
     <>
@@ -118,8 +116,6 @@ export function PricePanel() {
             <input className={input} inputMode="decimal" placeholder={current ? (current.price_cents / 100).toFixed(2) : ""} value={price} onChange={(e) => setPrice(e.target.value)} /></label>
           <label className="grid gap-1 text-sm font-medium">Fee (%)
             <input className={input} inputMode="decimal" placeholder={current ? (current.fee_bps / 100).toFixed(2) : ""} value={fee} onChange={(e) => setFee(e.target.value)} /></label>
-          <label className="grid gap-1 text-sm font-medium">Reason
-            <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           {current && cents !== null && bps !== null && (cents !== current.price_cents || bps !== current.fee_bps) && (
             <div className="rounded-xl bg-muted p-4 text-sm sm:col-span-3" aria-live="polite">
               <div className="font-semibold">Before → after</div>
@@ -133,7 +129,7 @@ export function PricePanel() {
           )}
           <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
             <button type="submit" disabled={!!problem || call.pending} className={btn}>{call.pending ? "Publishing…" : "Publish new price"}</button>
-            {problem && (price || fee || reason) && <span className="text-sm text-muted-foreground">{problem}</span>}
+            {problem && (price || fee) && <span className="text-sm text-muted-foreground">{problem}</span>}
             {call.msg && <Status {...call.msg} />}
           </div>
         </form>
@@ -158,21 +154,19 @@ export function SupplyPanel() {
   const stats = useQuery(statsQuery);
   const [amount, setAmount] = useState("");
   const [mode, setMode] = useState<"issue" | "burn">("issue");
-  const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
   const n = /^[1-9]\d{0,9}$/.test(amount.replace(/,/g, "")) ? Number(amount.replace(/,/g, "")) : null;
   const problem =
     n === null ? "Enter a whole number of OMI (1 to 1,000,000,000)."
     : n > 1_000_000_000 ? "The limit is 1,000,000,000 OMI per action."
     : mode === "burn" && stats.data && n > stats.data.treasury ? "You can only burn coins the treasury holds."
-    : reason.trim().length < 3 ? "Give a reason (at least 3 characters)."
     : typed !== "CONFIRM" ? "Type CONFIRM to proceed."
     : null;
   const call = useAdminCall(
-    () => rpc("adjust_supply", { p_delta: mode === "issue" ? n! : -n!, p_reason: reason.trim() }),
+    () => rpc("adjust_supply", { p_delta: mode === "issue" ? n! : -n!, p_reason: mode === "issue" ? "Issued in the admin console" : "Burned in the admin console" }),
     ["stats", "config", "admin_stats", "audit_log"],
     mode === "issue" ? "Supply issued to the treasury." : "Coins burned from the treasury.",
-    () => { setAmount(""); setReason(""); setTyped(""); },
+    () => { setAmount(""); setTyped(""); },
   );
   return (
     <Card title="Supply and treasury" hint="Issuing adds coins to the treasury and to max supply. Burning removes treasury coins. Circulating supply never changes. Both are audit-logged.">
@@ -186,13 +180,11 @@ export function SupplyPanel() {
           <select className={input} value={mode} onChange={(e) => setMode(e.target.value as "issue" | "burn")}><option value="issue">Issue</option><option value="burn">Burn</option></select></label>
         <label className="grid gap-1 text-sm font-medium">Amount (OMI)
           <input className={input} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
-        <label className="grid gap-1 text-sm font-medium sm:col-span-2">Reason
-          <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
         <label className="grid gap-1 text-sm font-medium">Type CONFIRM
           <input className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
           <button type="submit" disabled={!!problem || call.pending} className={mode === "burn" ? dangerBtn : btn}>{call.pending ? "Working…" : mode === "issue" ? "Issue supply" : "Burn supply"}</button>
-          {problem && (amount || reason || typed) && <span className="text-sm text-muted-foreground">{problem}</span>}
+          {problem && (amount || typed) && <span className="text-sm text-muted-foreground">{problem}</span>}
           {call.msg && <Status {...call.msg} />}
         </div>
       </form>
@@ -201,23 +193,29 @@ export function SupplyPanel() {
 }
 
 /* ----------------------------------------------------------------- Trading */
+const DEFAULT_PAUSE_MESSAGE = "We're making updates. Please check back soon.";
+
 export function TradingPanel() {
   const cfg = useQuery(configQuery);
-  const [reason, setReason] = useState("");
+  // Not a reason for the audit log: the optional text visitors see in the banner while trading is paused.
+  const [message, setMessage] = useState("");
   const open = cfg.data?.trading_enabled ?? true;
-  const bad = reason.trim().length < 3;
+  const bad = message.trim() !== "" && message.trim().length < 3;
   const call = useAdminCall(
-    () => rpc("set_trading", { p_enabled: !open, p_reason: reason.trim() }),
+    () => rpc("set_trading", { p_enabled: !open, p_reason: open ? (message.trim() || DEFAULT_PAUSE_MESSAGE) : "Resumed in the admin console" }),
     ["config", "admin_stats", "audit_log"],
     open ? "Trading paused. A banner is now shown on every page." : "Trading resumed.",
-    () => setReason(""),
+    () => setMessage(""),
   );
   return (
-    <Card title="Trading controls" hint="Pausing blocks every buy and sell immediately and shows a public banner with your reason.">
+    <Card title="Trading controls" hint="Pausing blocks every buy and sell immediately and shows a banner on every page.">
       <p className="mb-4 text-lg">Trading is currently <b className={open ? "text-buy" : "text-sell"}>{open ? "open" : "paused"}</b>.</p>
       <form className="grid max-w-xl gap-4" onSubmit={(e) => { e.preventDefault(); if (!bad) call.go(); }}>
-        <label className="grid gap-1 text-sm font-medium">Reason (shown publicly while paused)
-          <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        {open && (
+          <label className="grid gap-1 text-sm font-medium">Message for visitors while paused (optional)
+            <input className={input} maxLength={200} placeholder={DEFAULT_PAUSE_MESSAGE} value={message} onChange={(e) => setMessage(e.target.value)} /></label>
+        )}
+        {bad && <span className="text-sm text-muted-foreground">Write at least 3 characters, or leave it empty for the standard message.</span>}
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={bad || call.pending} className={open ? dangerBtn : btn}>{open ? "Pause trading" : "Resume trading"}</button>
           {call.msg && <Status {...call.msg} />}
@@ -259,7 +257,7 @@ export function UsersPanel() {
     queryFn: async () => ((await rpc("admin_users", { p_search: search, p_limit: 100 })) ?? []) as unknown as AdminUserRow[],
   });
   return (
-    <Card title="Users" hint="Everyone who has signed up. Open a user to see their details, change their role or freeze their wallet. Every change needs a reason and is written to the audit log.">
+    <Card title="Users" hint="Everyone who has signed up. Open a user to see their details, change their role or freeze their wallet. Every change is written to the audit log.">
       <label className="mb-4 grid max-w-md gap-1 text-sm font-medium">Search by email, name or wallet address
         <input className={input} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
       <div className="overflow-x-auto rounded-xl border">
@@ -297,26 +295,23 @@ function UserDialog({ userId, onClose }: { userId: string | null; onClose: () =>
     queryFn: async () => (await rpc("admin_user_detail", { p_user_id: userId! })) as unknown as AdminUserDetail,
     enabled: !!userId,
   });
-  const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
   const role = useAdminCall(
-    (make: boolean) => rpc("set_user_admin", { p_user_id: userId!, p_make_admin: make, p_reason: reason.trim() }),
+    (make: boolean) => rpc("set_user_admin", { p_user_id: userId!, p_make_admin: make, p_reason: make ? "Made admin in the admin console" : "Admin removed in the admin console" }),
     ["admin_users", "admin_user", "audit_log"],
     "Role updated. It applies from the user's next action.",
-    () => { setReason(""); setTyped(""); },
+    () => setTyped(""),
   );
   const freeze = useAdminCall(
-    (address: string, frozen: boolean) => rpc("set_wallet_frozen", { p_address: address, p_frozen: frozen, p_reason: reason.trim() }),
+    (address: string, frozen: boolean) => rpc("set_wallet_frozen", { p_address: address, p_frozen: frozen, p_reason: frozen ? "Frozen in the admin console" : "Unfrozen in the admin console" }),
     ["admin_users", "admin_user", "admin_stats", "audit_log"],
     "Wallet updated.",
-    () => setReason(""),
   );
   // Each user opens with a clean form.
-  useEffect(() => { setReason(""); setTyped(""); role.clear(); freeze.clear(); }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTyped(""); role.clear(); freeze.clear(); }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
   const d = detail.data;
-  const reasonOk = reason.trim().length >= 3;
-  const canGrant = !!d && !d.is_admin && !d.is_self && !!d.email_confirmed_at && reasonOk && typed.trim().toLowerCase() === d.email;
-  const canRemove = !!d && d.is_admin && !d.is_self && reasonOk;
+  const canGrant = !!d && !d.is_admin && !d.is_self && !!d.email_confirmed_at && typed.trim().toLowerCase() === d.email;
+  const canRemove = !!d && d.is_admin && !d.is_self;
   return (
     <Dialog open={!!userId} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -374,8 +369,6 @@ function UserDialog({ userId, onClose }: { userId: string | null; onClose: () =>
             </section>
             <section className="space-y-3 rounded-xl border p-4">
               <h3 className="font-semibold">Actions</h3>
-              <label className="grid gap-1 text-sm font-medium">Reason (required, saved in the audit log)
-                <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
               <div className="space-y-2">
                 {d.is_self ? (
                   <p className="text-muted-foreground">You can't change your own role. Another admin must do it.</p>
@@ -400,12 +393,11 @@ function UserDialog({ userId, onClose }: { userId: string | null; onClose: () =>
               </div>
               {d.wallet && (
                 <div className="flex flex-wrap items-center gap-3 border-t pt-3">
-                  <button type="button" disabled={!reasonOk || freeze.pending} onClick={() => freeze.go(d.wallet!.address, !d.wallet!.frozen)} className="rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-50">{d.wallet.frozen ? "Unfreeze wallet" : "Freeze wallet"}</button>
+                  <button type="button" disabled={freeze.pending} onClick={() => freeze.go(d.wallet!.address, !d.wallet!.frozen)} className="rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-50">{d.wallet.frozen ? "Unfreeze wallet" : "Freeze wallet"}</button>
                   <span className="text-xs text-muted-foreground">A frozen wallet can't buy or sell.</span>
                   {freeze.msg && <Status {...freeze.msg} />}
                 </div>
               )}
-              {!reasonOk && <p className="text-xs text-muted-foreground">Enter a reason (at least 3 characters) to enable the actions.</p>}
             </section>
           </div>
         )}
@@ -462,7 +454,6 @@ export function RatesPanel() {
   const [code, setCode] = useState("");
   const sel = editable.find((c) => c.code === code) ?? editable[0];
   const [value, setValue] = useState("");
-  const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
   const decimals = sel ? decimalsOf(sel.code) : 2;
   const units = value === "" ? null : parseScaled(value, decimals);
@@ -474,14 +465,13 @@ export function RatesPanel() {
     : units === null || units < 1 ? `Enter how much ${sel.code} one US dollar buys, with at most ${decimals} decimals.`
     : units > 100_000_000 ? "That rate is above the limit."
     : units === sel.units_per_usd ? "Nothing changed."
-    : reason.trim().length < 3 ? "Give a reason (at least 3 characters) for the audit log."
     : needsConfirm && typed !== "CONFIRM" ? `This moves the ${sel.code} rate by ${(moveBp / 100).toFixed(1)}%. Type CONFIRM to proceed.`
     : null;
   const call = useAdminCall(
-    () => rpc("set_fx_rate", { p_currency: sel!.code, p_units_per_usd: units!, p_reason: reason.trim() }),
+    () => rpc("set_fx_rate", { p_currency: sel!.code, p_units_per_usd: units!, p_reason: "Set in the admin console" }),
     ["fx_rates", "currencies", "admin_stats", "audit_log"],
     "New rate published. Open quotes at the old rate must be confirmed again.",
-    () => { setValue(""); setReason(""); setTyped(""); },
+    () => { setValue(""); setTyped(""); },
   );
   return (
     <>
@@ -494,8 +484,6 @@ export function RatesPanel() {
             </select></label>
           <label className="grid gap-1 text-sm font-medium">{sel ? `${sel.code} per 1 USD` : "Rate"}
             <input className={input} inputMode="decimal" placeholder={sel ? decimal(sel.units_per_usd, decimals) : ""} value={value} onChange={(e) => setValue(e.target.value)} /></label>
-          <label className="grid gap-1 text-sm font-medium">Reason
-            <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           {sel && units !== null && units >= 1 && units !== sel.units_per_usd && (
             <div className="rounded-xl bg-muted p-4 text-sm sm:col-span-3" aria-live="polite">
               <div className="font-semibold">Before → after</div>
@@ -508,7 +496,7 @@ export function RatesPanel() {
           )}
           <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
             <button type="submit" disabled={!!problem || call.pending} className={btn}>{call.pending ? "Publishing…" : "Publish new rate"}</button>
-            {problem && (value || reason) && <span className="text-sm text-muted-foreground">{problem}</span>}
+            {problem && value && <span className="text-sm text-muted-foreground">{problem}</span>}
             {call.msg && <Status {...call.msg} />}
           </div>
         </form>
@@ -530,18 +518,14 @@ export function RatesPanel() {
 
 
 function CurrenciesCard({ currencies }: { currencies: CurrencyRow[] }) {
-  const [reason, setReason] = useState("");
+  // One click, no reason box: the audit log still records who switched it and when, with this fixed note.
   const toggle = useAdminCall(
-    (code: string, active: boolean) => rpc("set_currency_active", { p_code: code, p_active: active, p_reason: reason.trim() }),
+    (code: string, active: boolean) => rpc("set_currency_active", { p_code: code, p_active: active, p_reason: `Switched ${active ? "on" : "off"} in the admin console` }),
     ["currencies", "fx_rates", "audit_log"],
     "Currency updated.",
-    () => setReason(""),
   );
-  const reasonOk = reason.trim().length >= 3;
   return (
-    <Card title="Currencies" hint="Switching a currency off hides it from Buy / Sell and refuses quotes and orders in it. People keep their balances in it, and past transactions don't change. The US dollar is always on.">
-      <label className="mb-4 grid max-w-md gap-1 text-sm font-medium">Reason for switching on or off
-        <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+    <Card title="Currencies" hint="Switching a currency off hides it from Buy / Sell and refuses quotes and orders in it. People keep their balances in it, and past transactions don't change. The US dollar is always on. Each switch is recorded in the audit log.">
       {toggle.msg && <div className="mb-3"><Status {...toggle.msg} /></div>}
       <div className="overflow-x-auto rounded-xl border">
         <table className="w-full min-w-[720px] text-sm">
@@ -558,13 +542,12 @@ function CurrenciesCard({ currencies }: { currencies: CurrencyRow[] }) {
               <td className="px-4 py-3">{c.code === "USD" ? "Starting cash" : c.grant_new_wallets ? "Starting cash's worth" : "Zero"}</td>
               <td className="px-4 py-3">{c.active ? <span className="text-buy">Active</span> : <span className="text-sell">Inactive</span>}</td>
               <td className="px-4 py-3 text-right">{c.code === "USD" ? <span className="text-xs text-muted-foreground">Always on</span> : (
-                <button type="button" disabled={!reasonOk || toggle.pending} onClick={() => toggle.go(c.code, !c.active)} className="rounded-full border px-3 py-1 text-xs font-semibold disabled:opacity-50">{c.active ? "Switch off" : "Switch on"}</button>
+                <button type="button" disabled={toggle.pending} onClick={() => toggle.go(c.code, !c.active)} className="rounded-full border px-3 py-1 text-xs font-semibold hover:bg-muted disabled:opacity-50">{c.active ? "Switch off" : "Switch on"}</button>
               )}</td>
             </tr>
           ))}</tbody>
         </table>
       </div>
-      {!reasonOk && <p className="mt-2 text-xs text-muted-foreground">Enter a reason (at least 3 characters) to switch a currency on or off.</p>}
     </Card>
   );
 }
@@ -577,7 +560,6 @@ function AddCurrencyCard({ existing }: { existing: string[] }) {
   const [decimals, setDecimals] = useState(2);
   const [rate, setRate] = useState("");
   const [grant, setGrant] = useState<"yes" | "no" | "">("");
-  const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
   const c = code.trim().toUpperCase();
   const units = rate === "" ? null : parseScaled(rate, decimals);
@@ -589,14 +571,13 @@ function AddCurrencyCard({ existing }: { existing: string[] }) {
     : units === null || units < 1 ? `Enter how much ${c} one US dollar buys, with at most ${decimals} decimals.`
     : units > 100_000_000 ? "That rate is above the limit."
     : grant === "" ? "Choose what existing and new wallets get."
-    : reason.trim().length < 3 ? "Give a reason (at least 3 characters) for the audit log."
     : typed.trim().toUpperCase() !== c ? `Type ${c} to confirm.`
     : null;
   const call = useAdminCall(
-    () => rpc("add_currency", { p_code: c, p_name: name.trim(), p_decimals: decimals, p_prefix: prefix, p_suffix: suffix, p_units_per_usd: units!, p_grant_wallets: grant === "yes", p_reason: reason.trim() }),
+    () => rpc("add_currency", { p_code: c, p_name: name.trim(), p_decimals: decimals, p_prefix: prefix, p_suffix: suffix, p_units_per_usd: units!, p_grant_wallets: grant === "yes", p_reason: "Added in the admin console" }),
     ["currencies", "fx_rates", "audit_log", "admin_users", "admin_user"],
     `${c} added as inactive. Check its rate, then switch it on in the list above.`,
-    () => { setCode(""); setName(""); setPrefix(""); setSuffix(""); setDecimals(2); setRate(""); setGrant(""); setReason(""); setTyped(""); },
+    () => { setCode(""); setName(""); setPrefix(""); setSuffix(""); setDecimals(2); setRate(""); setGrant(""); setTyped(""); },
   );
   return (
     <Card title="Add a currency" hint="A new currency starts switched off, so you can check its rate before anyone trades in it. Its code and decimals can never be changed afterwards.">
@@ -620,8 +601,6 @@ function AddCurrencyCard({ existing }: { existing: string[] }) {
           <label className="flex items-center gap-2"><input type="radio" name="grant" checked={grant === "yes"} onChange={() => setGrant("yes")} /> Every wallet, existing and new, gets the starting cash's worth</label>
           <label className="flex items-center gap-2"><input type="radio" name="grant" checked={grant === "no"} onChange={() => setGrant("no")} /> Wallets start at zero (balances only come from selling OMI into it)</label>
         </fieldset>
-        <label className="grid gap-1 text-sm font-medium sm:col-span-2">Reason
-          <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
         <label className="grid gap-1 text-sm font-medium">{c ? `Type ${c} to confirm` : "Type the code to confirm"}
           <input className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>
         {(prefix || suffix) && (
@@ -632,7 +611,7 @@ function AddCurrencyCard({ existing }: { existing: string[] }) {
         )}
         <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
           <button type="submit" disabled={!!problem || call.pending} className={btn}>{call.pending ? "Adding…" : "Add currency"}</button>
-          {problem && (code || name || rate || reason) && <span className="text-sm text-muted-foreground">{problem}</span>}
+          {problem && (code || name || rate) && <span className="text-sm text-muted-foreground">{problem}</span>}
           {call.msg && <Status {...call.msg} />}
         </div>
       </form>
