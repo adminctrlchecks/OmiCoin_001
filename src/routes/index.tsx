@@ -61,7 +61,7 @@ function Home() {
             <h1 className="text-4xl font-extrabold leading-[1.05] sm:text-5xl lg:text-6xl">A secure digital coin for a <span className="text-gradient">transparent</span> market</h1>
             <p className="mt-6 max-w-xl text-lg text-navy-foreground">Buy, hold and sell OMI in seconds. Every transaction is recorded on a public ledger that anyone can view.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link to="/trade" className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 font-semibold shadow-lift transition hover:bg-primary/90">Get started <ArrowRight className="size-4" /></Link>
+              <Link to="/trade" className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 font-semibold shadow-lift transition hover:bg-primary/90">Fast Buy <ArrowRight className="size-4" /></Link>
               <Link to="/ledger" className="rounded-xl border border-white/25 bg-white/10 px-6 py-3.5 font-semibold transition hover:bg-white/20">Explore the ledger</Link>
             </div>
           </div>
