@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminRpcFn, listAuditFn, listFxRatesFn, listPriceVersionsFn, type AdminFn, type FxRateRow } from "@/server/data-fns";
 import { configQuery, currenciesQuery, integrityQuery, statsQuery } from "@/lib/omi-queries";
 import { PriceChart } from "@/components/site/PriceChart";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CoinAmount } from "@/components/site/CoinAmount";
-import { decimal, decimalsOf, money, num, parseScaled, pct, short, usd } from "@/lib/omi";
+import { CURRENCY_CODES, decimal, decimalsOf, money, num, parseScaled, pct, short, shortId, usd } from "@/lib/omi";
 
 const input = "w-full min-w-0 rounded-lg border bg-background px-3 py-2";
 const btn = "rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50";
@@ -225,52 +227,190 @@ export function TradingPanel() {
   );
 }
 
-/* ----------------------------------------------------------------- Wallets */
-interface AdminWallet { address: string; email: string | null; coins: number; cash_cents: number; created_at: string; frozen: boolean; frozen_reason: string | null }
+/* ------------------------------------------------------------------- Users */
+interface AdminUserRow {
+  user_id: string; email: string; display_name: string | null; is_admin: boolean; created_at: string;
+  email_confirmed: boolean; last_sign_in_at: string | null; address: string | null; coins: number | null; frozen: boolean | null;
+}
+interface AdminUserDetail {
+  user_id: string; email: string; is_admin: boolean; is_self: boolean; display_name: string | null; created_at: string;
+  email_confirmed_at: string | null; last_sign_in_at: string | null; active_sessions: number; last_seen_at: string | null;
+  wallet: null | {
+    address: string; coins: number; frozen: boolean; frozen_reason: string | null; created_at: string;
+    balances: Record<string, number>; transactions: number;
+    recent: { idx: number; txid: string; type: string; amount: number; currency: string; total_cents: number; timestamp: string }[];
+  };
+}
 
-export function WalletsPanel() {
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "Never");
+const roleBadge = (admin: boolean) => admin
+  ? <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">Admin</span>
+  : <span className="text-muted-foreground">User</span>;
+
+function Field({ k, v }: { k: string; v: ReactNode }) {
+  return <div className="min-w-0"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="break-words font-medium">{v}</dd></div>;
+}
+
+export function UsersPanel() {
   const [search, setSearch] = useState("");
-  const [reason, setReason] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
   const list = useQuery({
-    queryKey: ["admin_wallets", search],
-    queryFn: async () => ((await rpc("admin_wallets", { p_search: search, p_limit: 50 })) ?? []) as unknown as AdminWallet[],
+    queryKey: ["admin_users", search],
+    queryFn: async () => ((await rpc("admin_users", { p_search: search, p_limit: 100 })) ?? []) as unknown as AdminUserRow[],
   });
-  const call = useAdminCall(
-    (address: string, frozen: boolean) => rpc("set_wallet_frozen", { p_address: address, p_frozen: frozen, p_reason: reason.trim() }),
-    ["admin_wallets", "admin_stats", "audit_log"],
-    "Wallet updated.",
-  );
-  const bad = reason.trim().length < 3;
   return (
-    <Card title="Wallets and users" hint="Balances change only through trades, so there is no balance editor. Freezing stops a wallet from trading. Enter a reason first.">
-      <div className="mb-4 grid gap-4 sm:grid-cols-2">
-        <label className="grid gap-1 text-sm font-medium">Search by email or address
-          <input className={input} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-        <label className="grid gap-1 text-sm font-medium">Reason for freeze / unfreeze
-          <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-      </div>
-      {call.msg && <div className="mb-3"><Status {...call.msg} /></div>}
+    <Card title="Users" hint="Everyone who has signed up. Open a user to see their details, change their role or freeze their wallet. Every change needs a reason and is written to the audit log.">
+      <label className="mb-4 grid max-w-md gap-1 text-sm font-medium">Search by email, name or wallet address
+        <input className={input} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
       <div className="overflow-x-auto rounded-xl border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted text-left"><tr><th className="px-4 py-3">Email</th><th className="px-4 py-3">Address</th><th className="px-4 py-3">Coins</th><th className="px-4 py-3">Cash</th><th className="px-4 py-3">Status</th><th className="px-4 py-3"><span className="sr-only">Action</span></th></tr></thead>
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="bg-muted text-left"><tr>
+            <th className="px-4 py-3">Email</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Email confirmed</th>
+            <th className="px-4 py-3">Last sign-in</th><th className="px-4 py-3">OMI</th><th className="px-4 py-3">Wallet</th><th className="px-4 py-3"><span className="sr-only">Action</span></th>
+          </tr></thead>
           <tbody>
-            {(list.data ?? []).map((w) => (
-              <tr key={w.address} className="border-t">
-                <td className="px-4 py-3">{w.email ?? "—"}</td>
-                <td className="px-4 py-3 font-mono text-xs" title={w.address}>{short(w.address, 12, 6)}</td>
-                <td className="px-4 py-3"><CoinAmount value={w.coins} /></td>
-                <td className="px-4 py-3">{usd(w.cash_cents)}</td>
-                <td className="px-4 py-3">{w.frozen ? <span className="text-sell" title={w.frozen_reason ?? ""}>Frozen</span> : "Active"}</td>
-                <td className="px-4 py-3 text-right">
-                  <button type="button" disabled={bad || call.pending} onClick={() => call.go(w.address, !w.frozen)} className="rounded-full border px-3 py-1 text-xs font-semibold disabled:opacity-50">{w.frozen ? "Unfreeze" : "Freeze"}</button>
-                </td>
+            {(list.data ?? []).map((u) => (
+              <tr key={u.user_id} className="border-t">
+                <td className="px-4 py-3">{u.email}{u.display_name && <div className="text-xs text-muted-foreground">{u.display_name}</div>}</td>
+                <td className="px-4 py-3">{roleBadge(u.is_admin)}</td>
+                <td className="whitespace-nowrap px-4 py-3">{new Date(u.created_at).toLocaleDateString()}</td>
+                <td className="px-4 py-3">{u.email_confirmed ? "Yes" : <span className="text-sell">No</span>}</td>
+                <td className="whitespace-nowrap px-4 py-3">{when(u.last_sign_in_at)}</td>
+                <td className="px-4 py-3">{u.coins === null ? "—" : <CoinAmount value={u.coins} />}</td>
+                <td className="px-4 py-3">{!u.address ? <span className="text-muted-foreground">No wallet</span> : u.frozen ? <span className="text-sell">Frozen</span> : "Active"}</td>
+                <td className="px-4 py-3 text-right"><button type="button" onClick={() => setOpenId(u.user_id)} className="rounded-full border px-3 py-1 text-xs font-semibold hover:bg-muted">View</button></td>
               </tr>
             ))}
-            {list.data?.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-muted-foreground">No wallets match.</td></tr>}
+            {list.data?.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">No users match.</td></tr>}
+            {list.isError && <tr><td colSpan={8} className="px-4 py-6 text-center text-sell">{(list.error as Error).message}</td></tr>}
           </tbody>
         </table>
       </div>
+      <UserDialog userId={openId} onClose={() => setOpenId(null)} />
     </Card>
+  );
+}
+
+function UserDialog({ userId, onClose }: { userId: string | null; onClose: () => void }) {
+  const detail = useQuery({
+    queryKey: ["admin_user", userId],
+    queryFn: async () => (await rpc("admin_user_detail", { p_user_id: userId! })) as unknown as AdminUserDetail,
+    enabled: !!userId,
+  });
+  const [reason, setReason] = useState("");
+  const [typed, setTyped] = useState("");
+  const role = useAdminCall(
+    (make: boolean) => rpc("set_user_admin", { p_user_id: userId!, p_make_admin: make, p_reason: reason.trim() }),
+    ["admin_users", "admin_user", "audit_log"],
+    "Role updated. It applies from the user's next action.",
+    () => { setReason(""); setTyped(""); },
+  );
+  const freeze = useAdminCall(
+    (address: string, frozen: boolean) => rpc("set_wallet_frozen", { p_address: address, p_frozen: frozen, p_reason: reason.trim() }),
+    ["admin_users", "admin_user", "admin_stats", "audit_log"],
+    "Wallet updated.",
+    () => setReason(""),
+  );
+  // Each user opens with a clean form.
+  useEffect(() => { setReason(""); setTyped(""); role.clear(); freeze.clear(); }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const d = detail.data;
+  const reasonOk = reason.trim().length >= 3;
+  const canGrant = !!d && !d.is_admin && !d.is_self && !!d.email_confirmed_at && reasonOk && typed.trim().toLowerCase() === d.email;
+  const canRemove = !!d && d.is_admin && !d.is_self && reasonOk;
+  return (
+    <Dialog open={!!userId} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="break-all">{d?.email ?? "User details"}</DialogTitle>
+          <DialogDescription>{d ? `${d.is_admin ? "Admin" : "User"}${d.is_self ? " · this is you" : ""}` : detail.isError ? "Could not load this user." : "Loading…"}</DialogDescription>
+        </DialogHeader>
+        {d && (
+          <div className="space-y-6 text-sm">
+            <section>
+              <h3 className="mb-2 font-semibold">Account</h3>
+              <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                <Field k="Display name" v={d.display_name ?? "—"} />
+                <Field k="Role" v={roleBadge(d.is_admin)} />
+                <Field k="Joined" v={when(d.created_at)} />
+                <Field k="Email confirmed" v={d.email_confirmed_at ? when(d.email_confirmed_at) : <span className="text-sell">Not yet</span>} />
+                <Field k="Last sign-in" v={when(d.last_sign_in_at)} />
+                <Field k="Last active" v={when(d.last_seen_at)} />
+                <Field k="Signed in on" v={`${num(d.active_sessions)} device${d.active_sessions === 1 ? "" : "s"}`} />
+              </dl>
+            </section>
+            <section>
+              <h3 className="mb-2 font-semibold">Wallet</h3>
+              {d.wallet ? (
+                <>
+                  <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                    <div className="sm:col-span-2"><Field k="Address" v={<code className="break-all font-mono text-xs">{d.wallet.address}</code>} /></div>
+                    <Field k="Status" v={d.wallet.frozen ? <span className="text-sell">Frozen{d.wallet.frozen_reason ? ` · ${d.wallet.frozen_reason}` : ""}</span> : "Active"} />
+                    <Field k="OMI" v={<CoinAmount value={d.wallet.coins} />} />
+                    <Field k="Transactions" v={num(d.wallet.transactions)} />
+                    <Field k="Opened" v={when(d.wallet.created_at)} />
+                  </dl>
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {/* Admin results come back as jsonb, which sorts keys, so put the currencies back in display order. */}
+                    {Object.entries(d.wallet.balances).sort(([a], [b]) => CURRENCY_CODES.indexOf(a) - CURRENCY_CODES.indexOf(b)).map(([code, minor]) => (
+                      <div key={code} className="min-w-0 rounded-lg bg-muted p-2"><div className="text-xs text-muted-foreground">{code}</div><div className="truncate font-semibold" title={money(minor, code)}>{money(minor, code)}</div></div>
+                    ))}
+                  </div>
+                  {d.wallet.recent.length > 0 && (
+                    <div className="mt-3 overflow-x-auto rounded-lg border">
+                      <table className="w-full text-xs">
+                        <thead className="bg-muted text-left"><tr><th className="px-3 py-2">Transaction</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Amount</th><th className="px-3 py-2">Total</th><th className="px-3 py-2">Time</th></tr></thead>
+                        <tbody>{d.wallet.recent.map((t) => (
+                          <tr key={t.txid} className="border-t">
+                            <td className="px-3 py-2"><Link to="/tx/$txid" params={{ txid: t.txid }} className="font-mono text-primary hover:underline">{shortId(t.txid)}</Link></td>
+                            <td className="px-3 py-2">{t.type}</td><td className="px-3 py-2">{num(t.amount)} OMI</td>
+                            <td className="whitespace-nowrap px-3 py-2">{money(t.total_cents, t.currency)}</td><td className="whitespace-nowrap px-3 py-2">{when(t.timestamp)}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              ) : <p className="text-muted-foreground">No wallet yet. It's created the first time the user signs in with a confirmed email.</p>}
+            </section>
+            <section className="space-y-3 rounded-xl border p-4">
+              <h3 className="font-semibold">Actions</h3>
+              <label className="grid gap-1 text-sm font-medium">Reason (required, saved in the audit log)
+                <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+              <div className="space-y-2">
+                {d.is_self ? (
+                  <p className="text-muted-foreground">You can't change your own role. Another admin must do it.</p>
+                ) : d.is_admin ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" disabled={!canRemove || role.pending} onClick={() => role.go(false)} className={dangerBtn}>{role.pending ? "Saving…" : "Remove admin"}</button>
+                    <span className="text-xs text-muted-foreground">They become a normal user. The last admin can't be removed.</span>
+                  </div>
+                ) : !d.email_confirmed_at ? (
+                  <p className="text-muted-foreground">This user must confirm their email before they can become an admin.</p>
+                ) : (
+                  <>
+                    <label className="grid gap-1 text-sm font-medium">Type <span className="font-mono">{d.email}</span> to confirm making them an admin
+                      <input className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button type="button" disabled={!canGrant || role.pending} onClick={() => role.go(true)} className={btn}>{role.pending ? "Saving…" : "Make admin"}</button>
+                      <span className="text-xs text-muted-foreground">Admins can change prices, rates, supply, trading and roles.</span>
+                    </div>
+                  </>
+                )}
+                {role.msg && <Status {...role.msg} />}
+              </div>
+              {d.wallet && (
+                <div className="flex flex-wrap items-center gap-3 border-t pt-3">
+                  <button type="button" disabled={!reasonOk || freeze.pending} onClick={() => freeze.go(d.wallet!.address, !d.wallet!.frozen)} className="rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-50">{d.wallet.frozen ? "Unfreeze wallet" : "Freeze wallet"}</button>
+                  <span className="text-xs text-muted-foreground">A frozen wallet can't buy or sell.</span>
+                  {freeze.msg && <Status {...freeze.msg} />}
+                </div>
+              )}
+              {!reasonOk && <p className="text-xs text-muted-foreground">Enter a reason (at least 3 characters) to enable the actions.</p>}
+            </section>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

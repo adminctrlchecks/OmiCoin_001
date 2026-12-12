@@ -87,12 +87,14 @@ INSERT INTO public.user_roles (user_id, role) SELECT id, 'admin' FROM auth.users
 | Use leftover `service_role` rights | migration 0008 revokes all of its table, sequence and function rights in `public` | none held |
 
 ## Admin runbook
-The admin console is at `/admin`. Grant the first admin by SQL only (never from the UI).
+The admin console is at `/admin`. Grant the first admin by SQL (see First admin); after that, admins add or remove other admins in the Users tab.
 | Task | Where | What happens |
 | --- | --- | --- |
 | Change price or fee | Price & fee | New immutable `price_versions` row; old ledger records keep their price; open quotes get `PRICE_CHANGED`. Moves over 20% need typing CONFIRM. |
 | Pause or resume trading | Trading | `execute_trade` returns `TRADING_PAUSED`; a public banner shows the reason. |
-| Freeze a wallet | Wallets | `execute_trade` returns `WALLET_FROZEN`. Balances cannot be edited. |
+| See a user's details | Users → View | Account (email, display name, joined, email confirmed, last sign-in, devices signed in), wallet, every balance and the last 10 transactions. Password hashes, session tokens and email links are never returned. |
+| Make or remove an admin | Users → View | Needs a reason; making an admin also needs a confirmed email and typing that email. You can't change your own role, and the last admin can't be removed. Applies from the user's next action. Audited as `role.grant_admin` / `role.remove_admin`. |
+| Freeze a wallet | Users → View | `execute_trade` returns `WALLET_FROZEN`. Balances cannot be edited. |
 | Issue or burn supply | Supply | Moves max supply and the treasury together; circulating supply is unchanged. Needs CONFIRM. |
 | Verify the ledger | Integrity | Recomputes every hash, stores the result and head hash (public history). |
 | Review actions | Audit log | Every admin action with actor, time, reason, before and after. |
@@ -108,6 +110,7 @@ All admin writes are SECURITY DEFINER functions that check `has_role(auth.uid(),
 - Database acceptance tests (each rolls back), run as the cluster superuser against the local database:
   `Get-Content src\test\step9-database.sql -Raw | docker exec -i omicoin-pg psql -U postgres -d omicoin -v ON_ERROR_STOP=1 -q`
   (`step9-database.sql` needs one admin user; `step4-database.sql` and `step10-currency-database.sql` need `set omi.test_user = '<uuid of a confirmed account with no trades>';` first).
+  `step11-admin-users-database.sql` (no setup needed) covers user management: admin-only access, no secrets in the list or details, grant and removal rules, audit entries, and no direct role writes.
   `step10-currency-database.sql` covers the currencies: starting balances, the shared INR preimage vector, buying in INR, selling into BTC, stale or missing rates, private balances and admin-only rate changes.
 - Currencies: wallets hold USD (`wallets.cash_cents`) plus INR, EUR, USDT and BTC (`wallet_balances`) as test amounts. Rates are set in the admin console (Exchange rates tab). The first rates are placeholders (₹85.00, €0.92, 1.00 USDT, 0.00001000 BTC per dollar): set real ones before relying on them.
 

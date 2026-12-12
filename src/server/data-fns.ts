@@ -153,7 +153,9 @@ export const listAuditFn = createServerFn({ method: "GET" })
 const reason = z.string().trim().min(1).max(500);
 const ADMIN = {
   admin_stats:            { shape: z.object({}), kind: "one" },
-  admin_wallets:          { shape: z.object({ p_search: z.string().max(100), p_limit: z.number().int().min(1).max(200) }), kind: "rows" },
+  admin_users:            { shape: z.object({ p_search: z.string().max(100), p_limit: z.number().int().min(1).max(200) }), kind: "rows" },
+  admin_user_detail:      { shape: z.object({ p_user_id: z.string().uuid() }), kind: "one" },
+  set_user_admin:         { shape: z.object({ p_user_id: z.string().uuid(), p_make_admin: z.boolean(), p_reason: reason }), kind: "one" },
   set_price:              { shape: z.object({ p_price_cents: z.number().int().min(1).max(2_000_000_000), p_fee_bps: z.number().int().min(0).max(1000), p_reason: reason }), kind: "one" },
   set_fx_rate:            { shape: z.object({ p_currency: currencyCode, p_units_per_usd: z.number().int().min(1).max(100_000_000), p_reason: reason }), kind: "one" },
   set_trading:            { shape: z.object({ p_enabled: z.boolean(), p_reason: z.string().trim().max(500) }), kind: "one" },

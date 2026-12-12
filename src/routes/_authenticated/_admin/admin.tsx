@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHead } from "@/components/site/SiteLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AuditPanel, IntegrityPanel, OverviewPanel, PricePanel, RatesPanel, SupplyPanel, TradingPanel, WalletsPanel } from "@/components/admin/panels";
+import { AuditPanel, IntegrityPanel, OverviewPanel, PricePanel, RatesPanel, SupplyPanel, TradingPanel, UsersPanel } from "@/components/admin/panels";
 
 export const Route = createFileRoute("/_authenticated/_admin/admin")({
   head: () => ({ meta: [{ title: "Admin — Omicoin" }, { name: "description", content: "The Omicoin administrator console." }, { property: "og:title", content: "Admin — Omicoin" }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] }),
@@ -14,7 +14,7 @@ const TABS = [
   ["rates", "Exchange rates", RatesPanel],
   ["supply", "Supply", SupplyPanel],
   ["trading", "Trading", TradingPanel],
-  ["wallets", "Wallets", WalletsPanel],
+  ["users", "Users", UsersPanel],
   ["audit", "Audit log", AuditPanel],
   ["integrity", "Integrity", IntegrityPanel],
 ] as const;
