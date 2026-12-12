@@ -10,7 +10,7 @@ export const Route = createFileRoute("/disclaimer")({
       <h2>Not financial advice</h2>
       <p>Nothing on this site is investment, financial, tax or legal advice. The price and fee are set by Omicoin and do not reflect an open market.</p>
       <h2>Limits of the ledger</h2>
-      <p>The ledger is tamper-evident: changing any record breaks every later hash, and anyone can check that. It is operated by Omicoin, not by a public network, so whoever controls the database could rebuild the whole chain and recompute every hash. Omicoin is not a public blockchain.</p>
+      <p>The ledger is operated by Omicoin, not by a public network of independent parties. Omicoin is not a public blockchain.</p>
     </LegalPage>
   ),
 });

@@ -1,11 +1,10 @@
 import { createFileRoute, Link, notFound, redirect, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { ArrowDown, CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { PageHead } from "@/components/site/SiteLayout";
 import { CopyButton, TypeBadge } from "@/components/site/TxTable";
 import { txQuery } from "@/lib/omi-queries";
-import { num, preimage, sha256Hex, shortId, usd } from "@/lib/omi";
+import { num, shortId, usd } from "@/lib/omi";
 
 export const Route = createFileRoute("/tx/$txid")({
   loader: async ({ context: { queryClient }, params }) => {
@@ -19,9 +18,9 @@ export const Route = createFileRoute("/tx/$txid")({
     meta: loaderData
       ? [
           { title: `${loaderData.type} ${num(loaderData.amount)} OMI · Transaction ${loaderData.txid.slice(0, 12)}… · Omicoin` },
-          { name: "description", content: `Omicoin transaction ${loaderData.txid}: all fields and proof of how its ID was created.` },
+          { name: "description", content: `Omicoin transaction ${loaderData.txid}: type, wallet, amount, price, fee, total and time.` },
           { property: "og:title", content: `Omicoin transaction ${loaderData.txid.slice(0, 12)}…` },
-          { property: "og:description", content: "All fields and a recomputable SHA-256 proof." },
+          { property: "og:description", content: "Type, amount, price, fee, total and time of this OMI transaction." },
           { property: "og:type", content: "article" },
           { name: "twitter:card", content: "summary_large_image" },
         ]
@@ -56,24 +55,20 @@ function TxError({ reset }: ErrorComponentProps) {
 function TxPage() {
   const { txid } = Route.useParams();
   const { data } = useSuspenseQuery(txQuery(txid));
-  const [check, setCheck] = useState<{ hash: string; ok: boolean } | null>(null);
   if (!data) return <TxNotFound />;
   const { tx, prevTxid, nextTxid } = data;
-  const pre = preimage(tx);
 
+  // Only what describes the transaction itself: no internal record numbers, hashes or the wallet's balances.
   const fields: [string, React.ReactNode][] = [
     ["Status", <span key="s" className="inline-flex items-center gap-1.5 font-semibold text-buy"><CheckCircle2 className="size-4" /> Confirmed</span>],
-    ["Record #", num(tx.idx)],
     ["Type", <TypeBadge key="t" type={tx.type} />],
     ["Wallet", <span key="w" className="break-all font-mono">{tx.wallet}</span>],
     ["Amount", `${num(tx.amount)} OMI`],
     ["Price", usd(tx.price_cents)],
     ["Fee", usd(tx.fee_cents)],
     ["Total", usd(tx.total_cents)],
-    ["Coins after", `${num(tx.coins_after)} OMI`],
-    ["Cash after", usd(tx.cash_after_cents)],
-    ["Timestamp (UTC)", <span key="ts" className="font-mono">{tx.timestamp}</span>],
-    ["Previous hash", <span key="p" className="break-all font-mono">{tx.prev_hash}</span>],
+    // Fixed locale and time zone, so the server and the browser render the same text.
+    ["Time", `${new Date(tx.timestamp).toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "medium" })} UTC`],
   ];
 
   return (
@@ -102,20 +97,6 @@ function TxPage() {
           </div>
         </div>
 
-        <div className="mt-8 rounded-2xl border bg-card p-6 shadow-soft">
-          <h2 className="text-xl font-extrabold">Proof</h2>
-          <p className="mt-1 text-sm text-muted-foreground">This exact text was hashed with SHA-256 to produce the transaction ID.</p>
-          <pre className="mt-4 overflow-x-auto whitespace-pre-wrap break-all rounded-xl bg-navy p-5 font-mono text-sm text-navy-foreground">{pre}</pre>
-          <div className="my-3 flex items-center justify-center gap-2 text-sm font-semibold text-primary"><ArrowDown className="size-4" /> SHA-256</div>
-          <div className="break-all rounded-xl bg-muted p-4 font-mono text-sm font-semibold">{tx.txid}</div>
-          <button type="button" className="mt-5 rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground hover:bg-primary/90"
-            onClick={async () => { const h = await sha256Hex(pre); setCheck({ hash: h, ok: `0x${h}` === tx.txid }); }}>Recompute in your browser</button>
-          <div aria-live="polite">
-            {check && (check.ok
-              ? <p className="mt-4 flex items-center gap-2 rounded-xl bg-buy-soft px-4 py-3 font-semibold text-buy"><CheckCircle2 className="size-5" /> Match: your browser computed the same ID.</p>
-              : <p className="mt-4 flex items-start gap-2 rounded-xl bg-sell-soft px-4 py-3 font-semibold text-sell"><XCircle className="size-5 shrink-0" /> Mismatch: computed 0x{check.hash}</p>)}
-          </div>
-        </div>
       </section>
     </>
   );

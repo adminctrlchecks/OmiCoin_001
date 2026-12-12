@@ -12,9 +12,9 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Omicoin (OMI) — a secure digital coin for a transparent market" },
-      { name: "description", content: "Buy, hold and sell Omicoin (OMI). Fixed supply, clear pricing and a public ledger where every transaction can be verified." },
+      { name: "description", content: "Buy, hold and sell Omicoin (OMI). Fixed supply, clear pricing and a public ledger of every transaction." },
       { property: "og:title", content: "Omicoin (OMI) — a secure digital coin" },
-      { property: "og:description", content: "Every OMI transaction is recorded on a public, tamper-evident ledger that anyone can verify." },
+      { property: "og:description", content: "Every OMI transaction is recorded on a public ledger that anyone can view." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -36,19 +36,19 @@ function Home() {
     [<Zap key="z" />, "Instant settlement", "Orders confirm in seconds and appear on the public ledger straight away."],
     [<Coins key="c" />, "Fixed supply", `${num(s.maxSupply)} OMI in total. Every coin in circulation is accounted for on the ledger.`],
     [<Tag key="t" />, "Clear pricing", `One published price and a flat ${pct(cfg.fee_bps)} fee. You see the full cost before you confirm.`],
-    [<ShieldCheck key="s" />, "Tamper-evident", "Each record is chained to the one before it, so any change to past records is detected."],
+    [<ShieldCheck key="s" />, "Permanent records", "Once recorded, a transaction is never edited or deleted."],
   ] as const;
 
   const steps = [
     ["Create your account", "Sign up with your email. Your wallet and its OMI address are ready instantly."],
     ["Buy OMI", "Choose an amount, check the price and fee, and confirm your order."],
-    ["Track every transaction", "Each order gets its own ID that you can look up and verify on the ledger."],
+    ["Track every transaction", "Each order gets its own ID that you can look up on the ledger anytime."],
   ] as const;
 
   const openness = [
     [<Eye key="e" />, "Public ledger", "Every buy and sell can be viewed by anyone, without an account."],
     [<History key="h" />, "Recorded price history", "Each price or fee change is a new, permanent entry. Nothing is edited in place."],
-    [<CalendarCheck key="d" />, "Daily integrity checks", "The full chain is re-verified every day and the result is published."],
+    [<CalendarCheck key="d" />, "Daily integrity checks", "Every record is checked daily, and the latest result is shown on the ledger."],
   ] as const;
 
   return (
@@ -57,10 +57,10 @@ function Home() {
         <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 py-20 lg:grid-cols-[1.15fr_.85fr] lg:py-28">
           <div>
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-sm text-navy-foreground">
-              <span className="size-2 rounded-full bg-teal" /> Live ledger · every transaction verifiable
+              <span className="size-2 rounded-full bg-teal" /> Live public ledger · every transaction visible
             </div>
             <h1 className="text-4xl font-extrabold leading-[1.05] sm:text-5xl lg:text-6xl">A secure digital coin for a <span className="text-gradient">transparent</span> market</h1>
-            <p className="mt-6 max-w-xl text-lg text-navy-foreground">Buy, hold and sell OMI in seconds. Every transaction is recorded on a public, tamper-evident ledger that anyone can verify.</p>
+            <p className="mt-6 max-w-xl text-lg text-navy-foreground">Buy, hold and sell OMI in seconds. Every transaction is recorded on a public ledger that anyone can view.</p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link to="/trade" className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 font-semibold shadow-lift transition hover:bg-primary/90">Get started <ArrowRight className="size-4" /></Link>
               <Link to="/ledger" className="rounded-xl border border-white/25 bg-white/10 px-6 py-3.5 font-semibold transition hover:bg-white/20">Explore the ledger</Link>
@@ -126,10 +126,6 @@ function Home() {
                 <h3 className="font-bold">{t}</h3><p className="mt-2 text-sm text-muted-foreground">{d}</p>
               </div>
             ))}
-          </div>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link to="/coin" className="rounded-xl border bg-card px-5 py-3 font-semibold hover:bg-background">Coin information</Link>
-            <Link to="/developers" className="rounded-xl border bg-card px-5 py-3 font-semibold hover:bg-background">For developers</Link>
           </div>
         </div>
       </section>

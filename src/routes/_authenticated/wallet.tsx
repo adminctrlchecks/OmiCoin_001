@@ -4,9 +4,9 @@ import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { PageHead, TEST_AMOUNT_NOTE } from "@/components/site/SiteLayout";
 import { CopyButton, TxTable } from "@/components/site/TxTable";
-import { configQuery, ledgerQuery } from "@/lib/omi-queries";
+import { configQuery, myLedgerQuery } from "@/lib/omi-queries";
 import { useWallet } from "@/lib/use-wallet";
-import { num, usd, type LedgerRow } from "@/lib/omi";
+import { num, usd, type OwnTx } from "@/lib/omi";
 import { rowsToCsv } from "@/lib/csv";
 import { PriceChart } from "@/components/site/PriceChart";
 
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/wallet")({
 function WalletPage() {
   const { data: cfg } = useSuspenseQuery(configQuery);
   const { key, wallet, error } = useWallet();
-  const history = useQuery({ ...ledgerQuery({ wallet: key?.address ?? "", limit: 500 }), enabled: !!key });
+  const history = useQuery({ ...myLedgerQuery(500), enabled: !!key });
   const holdings = wallet ? wallet.coins * cfg.price_cents : 0;
 
   return (
@@ -67,7 +67,7 @@ function WalletPage() {
 const PAGE = 25;
 const field = "rounded-lg border bg-background px-3 py-2 text-sm";
 
-function History({ rows }: { rows: LedgerRow[] }) {
+function History({ rows }: { rows: OwnTx[] }) {
   const [type, setType] = useState<"" | "BUY" | "SELL">("");
   const [q, setQ] = useState("");
   const [from, setFrom] = useState("");
@@ -105,7 +105,7 @@ function History({ rows }: { rows: LedgerRow[] }) {
       {rows.length > 1 && (
         <div className="mb-6 rounded-2xl border bg-card p-5">
           <div className="mb-2 text-sm font-semibold">Wallet value after each trade</div>
-          <PriceChart rows={trend} />
+          <PriceChart rows={trend} label="Wallet value" />
         </div>
       )}
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">

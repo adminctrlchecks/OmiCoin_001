@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { short, shortId, timeAgo, usd, type LedgerRow } from "@/lib/omi";
+import { short, shortId, timeAgo, usd, type PublicTx } from "@/lib/omi";
 import { CoinAmount } from "./CoinAmount";
 
 export function TypeBadge({ type }: { type: string }) {
@@ -9,7 +9,7 @@ export function TypeBadge({ type }: { type: string }) {
 
 // Lists show only what differs per transaction. Price and fee follow from amount and total (the fee is a flat rate),
 // and the genesis record is the chain's system starting point, so those stay on the transaction page and in the CSV.
-export function TxTable({ rows, showWallet = true, empty = "No transactions yet." }: { rows: LedgerRow[]; showWallet?: boolean; empty?: string }) {
+export function TxTable({ rows, showWallet = true, empty = "No transactions yet." }: { rows: PublicTx[]; showWallet?: boolean; empty?: string }) {
   const list = rows.filter((t) => t.type !== "GENESIS");
   if (!list.length) return <div className="rounded-2xl border border-dashed p-10 text-center text-muted-foreground">{empty}</div>;
   const th = "px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground";

@@ -16,7 +16,7 @@ export const Route = createFileRoute("/trade")({
       { title: "Buy & sell Omicoin (OMI)" },
       { name: "description", content: "Buy or sell OMI at the published price with a flat fee. Every order gets its own transaction ID." },
       { property: "og:title", content: "Buy & sell Omicoin" },
-      { property: "og:description", content: "Every OMI order is recorded on the public ledger with its own SHA-256 transaction ID." },
+      { property: "og:description", content: "Every OMI order is recorded on the public ledger with its own transaction ID." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

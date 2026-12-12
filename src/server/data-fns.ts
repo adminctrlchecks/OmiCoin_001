@@ -3,7 +3,7 @@
 // DEFINER functions decide what is allowed. Nothing here builds SQL from user text.
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import type { CoinConfig, LedgerRow } from "@/lib/omi";
+import type { CoinConfig, OwnTx, PublicTx } from "@/lib/omi";
 import type { Tx } from "./db.server";
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
@@ -26,6 +26,8 @@ async function run<T>(needUser: boolean, fn: (tx: Tx, userId: string | null) => 
   }
 }
 const one = <T>(rows: readonly unknown[]): T | null => (rows[0] as T | undefined) ?? null;
+const isAdmin = async (tx: Tx, uid: string | null) =>
+  !!uid && one<{ r: boolean }>(await tx`select public.has_role(${uid}::uuid, 'admin') as r`)?.r === true;
 
 /* ----------------------------------------------------------------------------------------------- public reads */
 export const getConfigFn = createServerFn({ method: "GET" }).handler(async (): Promise<CoinConfig> =>
@@ -39,41 +41,60 @@ export const getConfigFn = createServerFn({ method: "GET" }).handler(async (): P
 export const getStatsFn = createServerFn({ method: "GET" }).handler(async () =>
   run(false, async (tx) => one<{ r: Json }>(await tx`select public.ledger_stats() as r`)?.r ?? null));
 
+// Public reads return only what the pages show: no hash links and no wallet balances (see myLedgerFn for those).
 export const listLedgerFn = createServerFn({ method: "GET" })
   .inputValidator(z.object({ q: z.string().max(80).optional(), type: z.enum(["BUY", "SELL"]).optional(), wallet: z.string().max(100).optional(), limit: z.number().int().min(1).max(500).optional() }))
-  .handler(async ({ data }): Promise<LedgerRow[]> => run(false, async (tx) => {
+  .handler(async ({ data }): Promise<PublicTx[]> => run(false, async (tx) => {
     const term = (data.q ?? "").replace(/[^A-Za-z0-9-]/g, "");
     const like = `%${term}%`;
-    return await tx`select * from public.ledger
+    return await tx`select idx, txid, type, wallet, amount, price_cents, fee_cents, total_cents, "timestamp" from public.ledger
       where ${data.wallet ? tx`wallet = ${data.wallet}` : tx`true`}
         and ${data.type ? tx`type = ${data.type}` : tx`true`}
         and ${term ? tx`(txid ilike ${like} or wallet ilike ${like})` : tx`true`}
-      order by idx desc limit ${data.limit ?? 200}` as unknown as LedgerRow[];
+      order by idx desc limit ${data.limit ?? 200}` as unknown as PublicTx[];
   }));
+
+/** The signed-in user's own transactions with their balances after each one (Wallet page chart and CSV). */
+export const myLedgerFn = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ limit: z.number().int().min(1).max(500) }))
+  .handler(async ({ data }): Promise<OwnTx[]> => run(true, async (tx, uid) =>
+    await tx`select idx, txid, type, wallet, amount, price_cents, fee_cents, total_cents, coins_after, cash_after_cents, "timestamp"
+      from public.ledger where wallet = (select address from public.wallets where user_id = ${uid})
+      order by idx desc limit ${data.limit}` as unknown as OwnTx[]));
 
 export const getTxFn = createServerFn({ method: "GET" })
   // Accepts the full ID (0x + 64 hex) or the short sharing ID (0x + 16 hex, its first characters). Hex only, so the
   // value can't carry SQL or LIKE wildcards; the prefix match uses starts_with, not LIKE.
   .inputValidator(z.object({ txid: z.string().trim().toLowerCase().regex(/^0x([0-9a-f]{16}|[0-9a-f]{64})$/) }))
   .handler(async ({ data }) => run(false, async (tx) => {
-    const found = await tx`select * from public.ledger where starts_with(txid, ${data.txid}) order by idx limit 2`;
+    const found = await tx`select idx, txid, type, wallet, amount, price_cents, fee_cents, total_cents, "timestamp" from public.ledger where starts_with(txid, ${data.txid}) order by idx limit 2`;
     if (found.length > 1) throw Object.assign(new Error("That short ID matches more than one transaction. Use the full ID."), { code: "P0001" });
-    const t = one<LedgerRow>(found);
+    const t = one<PublicTx>(found);
     if (!t) return null;
     const next = one<{ txid: string }>(await tx`select txid from public.ledger where idx = ${t.idx + 1}`);
-    return { tx: t, nextTxid: next?.txid ?? null, prevTxid: t.idx > 0 ? `0x${t.prev_hash}` : null };
+    // The genesis record (idx 0) is a system row, so the first real transaction has no "previous" link.
+    const prev = t.idx > 1 ? one<{ txid: string }>(await tx`select txid from public.ledger where idx = ${t.idx - 1}`) : null;
+    return { tx: t, nextTxid: next?.txid ?? null, prevTxid: prev?.txid ?? null };
   }));
 
 export const listPriceVersionsFn = createServerFn({ method: "GET" })
   .inputValidator(z.object({ limit: z.number().int().min(1).max(200) }))
-  .handler(async ({ data }) => run(false, async (tx) =>
-    (await tx`select id, price_cents, fee_bps, effective_from, reason from public.price_versions order by id desc limit ${data.limit}`) as unknown as PriceVersionRow[]));
+  // The reason for a change is an internal note: only admins get it.
+  .handler(async ({ data }) => run(false, async (tx, uid) => (await isAdmin(tx, uid)
+    ? await tx`select id, price_cents, fee_bps, effective_from, reason from public.price_versions order by id desc limit ${data.limit}`
+    : await tx`select id, price_cents, fee_bps, effective_from, null as reason from public.price_versions order by id desc limit ${data.limit}`) as unknown as PriceVersionRow[]));
 
+// Everyone sees when the ledger was checked and whether it passed; the technical details are for admins.
 export const listIntegrityFn = createServerFn({ method: "GET" }).handler(async () =>
-  run(false, async (tx) => (await tx`select * from public.integrity_checks order by id desc limit 20`) as unknown as Rows));
+  run(false, async (tx, uid) => (await isAdmin(tx, uid)
+    ? await tx`select * from public.integrity_checks order by id desc limit 20`
+    : await tx`select id, checked_at, ok, checked from public.integrity_checks order by id desc limit 20`) as unknown as Rows));
 
 export const verifyLedgerFn = createServerFn({ method: "POST" }).handler(async () =>
-  run(false, async (tx) => one<{ r: Json }>(await tx`select public.verify_ledger() as r`)?.r ?? null));
+  run(false, async (tx) => {
+    const r = one<{ r: { ok: boolean; checked: number } | null }>(await tx`select public.verify_ledger() as r`)?.r;
+    return r ? { ok: r.ok, checked: r.checked } : null; // where a failure is, is for admins (integrity panel)
+  }));
 
 export const getQuoteFn = createServerFn({ method: "POST" })
   .inputValidator(z.object({ type: z.enum(["BUY", "SELL"]), amount: z.number().int().min(1).max(1_000_000_000) }))
@@ -103,7 +124,7 @@ export const updateDisplayNameFn = createServerFn({ method: "POST" })
   }));
 
 export const isAdminFn = createServerFn({ method: "GET" }).handler(async () =>
-  run(false, async (tx, uid) => !uid ? false : one<{ r: boolean }>(await tx`select public.has_role(${uid}::uuid, 'admin') as r`)?.r === true));
+  run(false, async (tx, uid) => isAdmin(tx, uid)));
 
 export const listAuditFn = createServerFn({ method: "GET" })
   .inputValidator(z.object({ limit: z.number().int().min(1).max(500) }))

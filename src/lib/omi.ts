@@ -16,6 +16,11 @@ export interface LedgerRow {
   prev_hash: string;
 }
 
+/** A ledger record as the public pages get it: no hash link and no wallet balances. */
+export type PublicTx = Omit<LedgerRow, "coins_after" | "cash_after_cents" | "prev_hash">;
+/** The signed-in owner's own record: includes the balances after it, still no hash link. */
+export type OwnTx = Omit<LedgerRow, "prev_hash">;
+
 export interface CoinConfig {
   name: string;
   symbol: string;

@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
-import { getConfigFn, getMyWalletFn, getStatsFn, getTxFn, listIntegrityFn, listLedgerFn } from "@/server/data-fns";
-import type { CoinConfig, LedgerRow } from "./omi";
+import { getConfigFn, getMyWalletFn, getStatsFn, getTxFn, listIntegrityFn, listLedgerFn, myLedgerFn } from "@/server/data-fns";
+import type { CoinConfig, OwnTx, PublicTx } from "./omi";
 
 export interface Stats { transactions: number; bought: number; sold: number; circulating: number; maxSupply: number; treasury: number; feesCents: number; wallets: number }
 export interface Wallet { address: string; coins: number; cash_cents: number; created_at: string }
@@ -26,9 +26,17 @@ export type LedgerFilter = { q?: string; type?: "BUY" | "SELL"; wallet?: string;
 export const ledgerQuery = (f: LedgerFilter = {}) =>
   queryOptions({
     queryKey: ["ledger", f],
-    queryFn: (): Promise<LedgerRow[]> => listLedgerFn({ data: {
+    queryFn: (): Promise<PublicTx[]> => listLedgerFn({ data: {
       ...(f.q ? { q: f.q } : {}), ...(f.type ? { type: f.type } : {}), ...(f.wallet ? { wallet: f.wallet } : {}), limit: f.limit ?? 200,
     } }),
+    refetchInterval: LIVE,
+  });
+
+/** The signed-in user's own transactions, including balances after each one. */
+export const myLedgerQuery = (limit: number) =>
+  queryOptions({
+    queryKey: ["my-ledger", limit],
+    queryFn: (): Promise<OwnTx[]> => myLedgerFn({ data: { limit } }),
     refetchInterval: LIVE,
   });
 
@@ -43,7 +51,8 @@ export async function fetchMyWallet(): Promise<Wallet | null> {
   return (await getMyWalletFn()) as Wallet | null;
 }
 
-export interface IntegrityRow { id: number; checked_at: string; ok: boolean; checked: number; bad_index: number | null; reason: string | null; head_txid: string | null; source: string }
+// The detail fields arrive only for admins.
+export interface IntegrityRow { id: number; checked_at: string; ok: boolean; checked: number; bad_index?: number | null; reason?: string | null; head_txid?: string | null; source?: string }
 
 export const integrityQuery = queryOptions({
   queryKey: ["integrity_checks"],

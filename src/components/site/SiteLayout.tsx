@@ -76,10 +76,10 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <footer className="bg-navy text-navy-foreground">
         <div className="mx-auto max-w-6xl px-5 py-14">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
-            <div><Logo light /><p className="mt-4 text-sm">A secure digital coin with a public, tamper-evident ledger.</p></div>
+            <div><Logo light /><p className="mt-4 text-sm">A secure digital coin with a public ledger.</p></div>
             <FooterCol title="Learn" links={[["/learn", "How it works"], ["/ledger", "Ledger"]]} />
             <FooterCol title="Use Omicoin" links={[["/trade", "Buy / Sell"], ["/wallet", "My wallet"]]} />
-            <FooterCol title="Explorer" links={[["/ledger", "Search transactions"], ["/coin", "Coin info"], ["/developers", "Developers"]]} />
+            <FooterCol title="Explorer" links={[["/ledger", "Search transactions"], ["/coin", "Coin info"]]} />
             <FooterCol title="Legal" links={[["/terms", "Terms"], ["/privacy", "Privacy"], ["/disclaimer", "Disclaimer"]]} />
           </div>
           <div className="mt-12 border-t border-white/10 pt-6 text-xs">© {new Date().getFullYear()} Omicoin</div>
@@ -89,7 +89,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   );
 }
 
-function FooterCol({ title, links }: { title: string; links: [ "/learn" | "/ledger" | "/trade" | "/wallet" | "/coin" | "/developers" | "/terms" | "/privacy" | "/disclaimer", string][] }) {
+function FooterCol({ title, links }: { title: string; links: [ "/learn" | "/ledger" | "/trade" | "/wallet" | "/coin" | "/terms" | "/privacy" | "/disclaimer", string][] }) {
   return (
     <div>
       <h4 className="mb-3 text-sm font-semibold text-white">{title}</h4>

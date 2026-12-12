@@ -2,11 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Search, ShieldCheck, ShieldAlert } from "lucide-react";
-import { listLedgerFn, verifyLedgerFn } from "@/server/data-fns";
+import { verifyLedgerFn } from "@/server/data-fns";
 import { PageHead } from "@/components/site/SiteLayout";
 import { TxTable } from "@/components/site/TxTable";
 import { integrityQuery, ledgerQuery, statsQuery, type VerifyResult } from "@/lib/omi-queries";
-import { num, short, usd, verifyRows, type ChainResult, type LedgerRow } from "@/lib/omi";
+import { num, usd } from "@/lib/omi";
 
 type Filter = "ALL" | "BUY" | "SELL";
 type LedgerSearch = { q?: string; type?: "BUY" | "SELL" };
@@ -28,9 +28,9 @@ export const Route = createFileRoute("/ledger")({
   head: () => ({
     meta: [
       { title: "Omicoin ledger explorer" },
-      { name: "description", content: "Search every Omicoin transaction by ID or wallet and verify the whole hash chain in one click." },
+      { name: "description", content: "Search every Omicoin transaction by ID or wallet address." },
       { property: "og:title", content: "Omicoin ledger explorer" },
-      { property: "og:description", content: "A public, tamper-evident record of every buy and sell." },
+      { property: "og:description", content: "A public record of every buy and sell." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -56,17 +56,11 @@ function Ledger() {
   });
   const integrity = useQuery(integrityQuery);
   const lastCheck = integrity.data?.[0];
-  const local = useMutation({
-    mutationFn: async (): Promise<ChainResult> => {
-      const data = await listLedgerFn({ data: { limit: 100 } });
-      return verifyRows([...data].reverse());
-    },
-  });
   const active: Filter = search.type ?? "ALL";
 
   return (
     <>
-      <PageHead crumb="Explorer" title="Ledger">Every OMI transaction, in order, each with its own verifiable ID. Search by transaction ID or wallet address.</PageHead>
+      <PageHead crumb="Explorer" title="Ledger">Every OMI transaction, newest first. Search by transaction ID or wallet address.</PageHead>
       <section className="mx-auto max-w-6xl px-5 py-12">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {[["Transactions", num(s.transactions)], ["Coins bought", num(s.bought)], ["Coins sold", num(s.sold)], ["Fees collected", usd(s.feesCents)]].map(([l, v]) => (
@@ -93,27 +87,18 @@ function Ledger() {
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-navy px-5 py-3 font-semibold text-white hover:bg-navy/90 disabled:opacity-60">
             <ShieldCheck className="size-4" />{verify.isPending ? "Verifying…" : "Verify ledger"}
           </button>
-          <button type="button" onClick={() => local.mutate()} disabled={local.isPending}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border bg-card px-5 py-3 font-semibold hover:bg-muted disabled:opacity-60">
-            {local.isPending ? "Checking…" : "Verify last 100 in your browser"}
-          </button>
         </div>
 
         {lastCheck && (
           <p className="mt-4 text-sm text-muted-foreground">
-            Last verified {new Date(lastCheck.checked_at).toLocaleString()} · {lastCheck.ok ? "valid" : "FAILED"} · {num(lastCheck.checked)} records · head <code className="font-mono">{lastCheck.head_txid ? short(lastCheck.head_txid) : "—"}</code>
+            Last checked {new Date(lastCheck.checked_at).toLocaleString()} · {lastCheck.ok ? "all records valid" : "a problem was found"}
           </p>
         )}
         <div aria-live="polite">
           {verify.data && (verify.data.ok ? (
-            <p className="mt-4 flex items-center gap-2 rounded-xl bg-buy-soft px-4 py-3 font-semibold text-buy"><ShieldCheck className="size-5" /> Ledger verified: {num(verify.data.checked)} records checked.</p>
+            <p className="mt-4 flex items-center gap-2 rounded-xl bg-buy-soft px-4 py-3 font-semibold text-buy"><ShieldCheck className="size-5" /> Ledger verified: all {num(verify.data.checked)} records are valid.</p>
           ) : (
-            <p className="mt-4 flex items-center gap-2 rounded-xl bg-sell-soft px-4 py-3 font-semibold text-sell"><ShieldAlert className="size-5" /> Ledger broken at record #{verify.data.badIndex}: {verify.data.reason}.</p>
-          ))}
-          {local.data && (local.data.ok ? (
-            <p className="mt-4 flex items-center gap-2 rounded-xl bg-buy-soft px-4 py-3 font-semibold text-buy"><ShieldCheck className="size-5" /> Checked in your browser: the latest {num(local.data.checked)} records hash and link correctly.</p>
-          ) : (
-            <p className="mt-4 flex items-center gap-2 rounded-xl bg-sell-soft px-4 py-3 font-semibold text-sell"><ShieldAlert className="size-5" /> Browser check failed at record #{local.data.badIndex}: {local.data.reason}.</p>
+            <p className="mt-4 flex items-center gap-2 rounded-xl bg-sell-soft px-4 py-3 font-semibold text-sell"><ShieldAlert className="size-5" /> The ledger check found a problem. Please contact the Omicoin team.</p>
           ))}
           {verify.isError && <p className="mt-4 rounded-xl bg-sell-soft px-4 py-3 text-sell">Could not run the check. Try again.</p>}
         </div>

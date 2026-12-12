@@ -30,7 +30,7 @@ function Coin() {
   const facts: [string, string][] = [
     ["Name and symbol", `${cfg.name} (${cfg.symbol})`],
     ["Current price", usd(cfg.price_cents)],
-    ["Trading fee", `${pct(cfg.fee_bps)} per order, rounded half up to the cent`],
+    ["Trading fee", `${pct(cfg.fee_bps)} per order`],
     ["Maximum order", `${num(cfg.max_amount)} ${cfg.symbol}`],
     ["Max supply", `${num(s.maxSupply)} ${cfg.symbol}`],
     ["Circulating", `${num(s.circulating)} ${cfg.symbol}`],
@@ -48,8 +48,8 @@ function Coin() {
         <PriceChart rows={history.data ?? []} />
         <div className="mt-4 overflow-x-auto rounded-2xl border bg-card">
           <table className="w-full text-sm">
-            <thead className="bg-muted text-left"><tr><th className="px-4 py-3">Version</th><th className="px-4 py-3">Price</th><th className="px-4 py-3">Fee</th><th className="px-4 py-3">Effective from</th></tr></thead>
-            <tbody>{(history.data ?? []).map((p) => <tr key={p.id} className="border-t"><td className="px-4 py-3">{p.id}</td><td className="px-4 py-3">{usd(p.price_cents)}</td><td className="px-4 py-3">{pct(p.fee_bps)}</td><td className="px-4 py-3">{new Date(p.effective_from).toLocaleString()}</td></tr>)}</tbody>
+            <thead className="bg-muted text-left"><tr><th className="px-4 py-3">Price</th><th className="px-4 py-3">Fee</th><th className="px-4 py-3">Effective from</th></tr></thead>
+            <tbody>{(history.data ?? []).map((p) => <tr key={p.id} className="border-t"><td className="px-4 py-3">{usd(p.price_cents)}</td><td className="px-4 py-3">{pct(p.fee_bps)}</td><td className="px-4 py-3">{new Date(p.effective_from).toLocaleString()}</td></tr>)}</tbody>
           </table>
         </div>
         <Link to="/trade" className="mt-8 inline-block rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:bg-primary/90">Buy / Sell {cfg.symbol}</Link>
