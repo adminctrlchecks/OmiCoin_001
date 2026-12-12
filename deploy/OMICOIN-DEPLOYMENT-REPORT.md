@@ -136,3 +136,17 @@ Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output &
 | Not verified | server-side output listed above; signed-in Wallet and Buy / Sell tables |
 
 Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-9d5b500 .output && git checkout --detach 9d5b500359debac857a4dc85b376288e32f8c499 && pm2 restart omicoin-web'`
+
+### 2026-12-11: `cf145ed`, Coin page without the price-governance section
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `cf145ed18c793a42d75106b60939a1b2e07e0719` |
+| Rollback SHA | `e0cd2888b786baf0240bc6a8ce36e2f32d891f2b` |
+| What changed | `5383725` removes "How the price is governed" from `/coin` and that phrase from its meta description. Also ships `cf145ed` (release log) |
+| Migrations / env / lockfile | none / none / unchanged |
+| Tests | no CI in the repo; run locally before the commit: `tsc` ok, eslint ok, vitest 39/39, `vite build` ok |
+| How deployed | run by the owner as root through `sudo -iu omicoin bash -s` (deploy key locked), same steps as `e0cd288`; expected backup `/home/omicoin/release-backups/output-e0cd288/` plus `output-e0cd288-<UTC>.tar.gz` |
+| Checks (from here) | the owner did not share the server output, so PM2 status, restart count, test-run results and server HEAD were not seen. Public site: new bundle `index-xWU04frl.js`; `/ /ledger /coin /auth /trade` 200, `www` 301, 15/15 `/coin` assets 200; `/coin` has only the "Price history" heading after the facts, no governance text, new meta description, price history shows version 1 ($1.00, 0.5%); Ledger table unchanged (6 columns, 4 rows); no console errors from the new bundle |
+| Not verified | server-side output listed above |
+
+Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-e0cd288 .output && git checkout --detach e0cd2888b786baf0240bc6a8ce36e2f32d891f2b && pm2 restart omicoin-web'`
