@@ -213,3 +213,31 @@ Rollback (code only): `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -
 | Not verified | server-side output listed above; the admin Exchange rates tab signed in as the live admin |
 
 Rollback (code only): `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-ab9d3ea .output && git checkout --detach ab9d3ea9a3f384cb16959f8ad9a489e53c761386 && pm2 restart omicoin-web'`
+
+### 2026-12-12: `69da7b8`, admin actions without reason boxes and new "Built to be trusted" cards
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `69da7b81e491b1e59841deb7b264c63dea4dce45` |
+| Rollback SHA | `a28f1a262e991f1bbcf02039049b2d467a9cdd1e` |
+| What changed | `95d92e5` removes the required reason boxes from admin actions. The console now sends a fixed audit note itself ("Changed / Set / Issued / Burned / Added / Frozen / Unfrozen / Switched on / Switched off … in the admin console", "Made admin" / "Admin removed"). Pausing trading takes an optional visitor message, defaulting to "We're making updates. Please check back soon.", and resuming is one click. The safety confirmations stay: typing CONFIRM for price or rate moves over 20% and for supply changes, typing the code when adding a currency, and typing the email when making an admin. `69da7b8` replaces the Home "Built to be trusted" cards with the owner's text (Instant settlement, Fully transparent, Secured depository, Permanent records), removes the duplicate "Public ledger" card from "Open by default", and rewords "Recorded permanently" on How it works. README and AGENTS updated. Also ships `dbcec56` (release log) |
+| Migrations / env / lockfile | none / none / unchanged |
+| Tests | no CI in the repo. Run locally before the commit: `tsc` ok, eslint ok, vitest 52/52, `vite build` ok, no console errors. Every admin action was tried on the local site without a reason |
+| How deployed | run by the owner as root through `sudo -iu omicoin bash -s` with the code-only steps (no database step); expected backup `/home/omicoin/release-backups/output-a28f1a2/` plus `output-a28f1a2-<UTC>.tar.gz` |
+| Checks (from here) | the owner did not share the server output, so PM2 status, restart count, test-run results and server HEAD were not seen. The next release's block stopped at step 1 with "server is not on a28f1a2", which shows the server had moved on. Public site: bundle `index-BTp5JllP.js`; Home shows the four new cards; deployed admin chunk `admin-CRvFv4fN.js` has no reason inputs; hero button still "Get started" (renamed in the next release) |
+| Not verified | the server-side output listed above; the admin console signed in as the live admin |
+
+Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-a28f1a2 .output && git checkout --detach a28f1a262e991f1bbcf02039049b2d467a9cdd1e && pm2 restart omicoin-web'`
+
+### 2026-12-12: `df13539`, Home hero button "Fast Buy"
+| Item | Value |
+| --- | --- |
+| Deployed SHA | `df13539cfc700d80e52918c3c970576f6af613e3` |
+| Rollback SHA | `69da7b81e491b1e59841deb7b264c63dea4dce45` |
+| What changed | `df13539` renames the Home hero button from "Get started" to "Fast Buy". It still opens Buy / Sell. One line in `src/routes/index.tsx`. The "Get started" section label above "Your first OMI in three steps" is unchanged |
+| Migrations / env / lockfile | none / none / unchanged |
+| Tests | no CI in the repo. Run locally before the commit: `tsc` ok, vitest 52/52; the local preview showed the new button |
+| How deployed | run by the owner as root through `sudo -iu omicoin bash -s`. The first block assumed rollback `a28f1a2` and stopped at step 1 with "server is not on a28f1a2", changing nothing, because `69da7b8` was already live. It was re-issued with rollback `69da7b8`; expected backup `/home/omicoin/release-backups/output-69da7b8/` plus `output-69da7b8-<UTC>.tar.gz` |
+| Checks (from here) | the owner did not share the server output, so PM2 status, restart count, test-run results and server HEAD were not seen. Public site: new bundle `index-8a7vWveE.js`; `/ /ledger /coin /trade /auth /wallet /learn /admin` 200, `www` 301 to `https://omicoin.org/`; hero button reads "Fast Buy" and links to `/trade`; the four "Built to be trusted" cards are present; Verify ledger: all 5 records valid; stats unchanged (4 transactions, 1,200 bought, 0 sold, $6.00 fees); deployed admin chunk `admin-BWeCu8Mm.js` sends the fixed "in the admin console" notes and has no reason inputs ("Reason" appears only as a history-table heading); no console errors on Home |
+| Not verified | the server-side output listed above |
+
+Rollback: `sudo -iu omicoin bash -c 'cd /var/www/omicoin/app && rm -rf .output && mv /home/omicoin/release-backups/output-69da7b8 .output && git checkout --detach 69da7b81e491b1e59841deb7b264c63dea4dce45 && pm2 restart omicoin-web'`
