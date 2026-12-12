@@ -16,6 +16,9 @@ import { Toaster } from "@/components/ui/sonner";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { toast } from "sonner";
 import { sessionQuery } from "@/lib/session";
+import { currenciesQuery } from "@/lib/omi-queries";
+import { registerCurrencies } from "@/lib/omi";
+import type { CurrencyRow } from "@/server/data-fns";
 import { consumeManualSignOut } from "@/lib/auth";
 
 function NotFoundComponent() {
@@ -104,6 +107,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" },
     ],
   }),
+  // Display rules for every currency (symbol, decimals), so amounts in any currency, even one added later, show
+  // correctly. If the list can't load, the built-in rules for the first five currencies are used.
+  loader: async ({ context }) => {
+    try { return { currencies: await context.queryClient.ensureQueryData(currenciesQuery) }; }
+    catch { return { currencies: [] as CurrencyRow[] }; }
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
@@ -150,11 +159,21 @@ function AuthWatcher() {
   return null;
 }
 
+// Registers the currency display rules before the page renders. It starts from the root loader's data (identical on
+// the server and in the browser) and follows the live list, so a currency an admin adds shows correctly at once.
+function CurrencyRegistry() {
+  const { currencies } = Route.useLoaderData();
+  const { data } = useQuery({ ...currenciesQuery, ...(currencies.length ? { initialData: currencies } : {}) });
+  registerCurrencies(data ?? currencies);
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
+      <CurrencyRegistry />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <AuthWatcher />
       <SiteLayout>

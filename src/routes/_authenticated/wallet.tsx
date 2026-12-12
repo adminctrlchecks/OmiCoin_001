@@ -50,11 +50,12 @@ function WalletPage() {
               </div>
               <div className="mt-6 text-sm text-navy-foreground">Currency balances</div>
               <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                {currencies.map((c) => {
+                {/* Active currencies, plus any switched-off one the wallet still holds (kept, but not tradable). */}
+                {currencies.filter((c) => c.active || (wallet.balances[c.code] ?? 0) > 0).map((c) => {
                   const text = money(wallet.balances[c.code] ?? 0, c.code);
                   return (
                     <div key={c.code} className="min-w-0 rounded-xl bg-white/10 p-3">
-                      <div className="text-xs text-navy-foreground">{c.name} · {c.code}</div>
+                      <div className="text-xs text-navy-foreground">{c.name} · {c.code}{!c.active && " · paused"}</div>
                       <div className="truncate text-lg font-bold" title={text}>{text}</div>
                     </div>
                   );

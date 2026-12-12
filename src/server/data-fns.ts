@@ -8,7 +8,8 @@ import type { Tx } from "./db.server";
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 export type PriceVersionRow = { id: number; price_cents: number; fee_bps: number; effective_from: string; reason: string | null };
-export type CurrencyRow = { code: string; name: string; decimals: number; fx_rate_id: number; units_per_usd: number; effective_from: string };
+export type CurrencyRow = { code: string; name: string; decimals: number; prefix: string; suffix: string; active: boolean; grant_new_wallets: boolean;
+  fx_rate_id: number; units_per_usd: number; effective_from: string };
 export type FxRateRow = { id: number; currency: string; units_per_usd: number; effective_from: string; reason: string | null };
 const currencyCode = z.string().regex(/^[A-Z]{3,5}$/);
 type Rows = Record<string, Json>[];
@@ -87,9 +88,9 @@ export const listPriceVersionsFn = createServerFn({ method: "GET" })
     ? await tx`select id, price_cents, fee_bps, effective_from, reason from public.price_versions order by id desc limit ${data.limit}`
     : await tx`select id, price_cents, fee_bps, effective_from, null as reason from public.price_versions order by id desc limit ${data.limit}`) as unknown as PriceVersionRow[]));
 
-/** Currencies with their current exchange rate (minor units per 1 US dollar). */
+/** Every currency (active or not) with its display rules and current exchange rate (minor units per 1 US dollar). */
 export const listCurrenciesFn = createServerFn({ method: "GET" }).handler(async () =>
-  run(false, async (tx) => (await tx`select c.code, c.name, c.decimals, r.id as fx_rate_id, r.units_per_usd, r.effective_from
+  run(false, async (tx) => (await tx`select c.code, c.name, c.decimals, c.prefix, c.suffix, c.active, c.grant_new_wallets, r.id as fx_rate_id, r.units_per_usd, r.effective_from
     from public.currencies c cross join lateral public.current_fx_rate(c.code) r where r.id is not null order by c.sort`) as unknown as CurrencyRow[]));
 
 export const listFxRatesFn = createServerFn({ method: "GET" })
@@ -158,6 +159,9 @@ const ADMIN = {
   set_user_admin:         { shape: z.object({ p_user_id: z.string().uuid(), p_make_admin: z.boolean(), p_reason: reason }), kind: "one" },
   set_price:              { shape: z.object({ p_price_cents: z.number().int().min(1).max(2_000_000_000), p_fee_bps: z.number().int().min(0).max(1000), p_reason: reason }), kind: "one" },
   set_fx_rate:            { shape: z.object({ p_currency: currencyCode, p_units_per_usd: z.number().int().min(1).max(100_000_000), p_reason: reason }), kind: "one" },
+  set_currency_active:    { shape: z.object({ p_code: currencyCode, p_active: z.boolean(), p_reason: reason }), kind: "one" },
+  add_currency:           { shape: z.object({ p_code: z.string().trim().min(3).max(5), p_name: z.string().trim().min(2).max(40), p_decimals: z.number().int().min(0).max(8),
+                            p_prefix: z.string().max(8), p_suffix: z.string().max(8), p_units_per_usd: z.number().int().min(1).max(100_000_000), p_grant_wallets: z.boolean(), p_reason: reason }), kind: "one" },
   set_trading:            { shape: z.object({ p_enabled: z.boolean(), p_reason: z.string().trim().max(500) }), kind: "one" },
   set_wallet_frozen:      { shape: z.object({ p_address: z.string().min(1).max(100), p_frozen: z.boolean(), p_reason: z.string().trim().max(500) }), kind: "void" },
   adjust_supply:          { shape: z.object({ p_delta: z.number().int().refine((n) => n !== 0), p_reason: reason }), kind: "one" },

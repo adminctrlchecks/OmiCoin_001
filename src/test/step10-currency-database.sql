@@ -11,8 +11,8 @@ DECLARE
 BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 
-  -- 1. currencies, decimals (must match CURRENCY_INFO in src/lib/omi.ts) and rates
-  IF (SELECT string_agg(code || ':' || decimals, ',' ORDER BY sort) FROM public.currencies) <> 'USD:2,INR:2,EUR:2,USDT:2,BTC:8' THEN
+  -- 1. the built-in currencies' decimals (must match CURRENCY_INFO in src/lib/omi.ts) and rates; admins may add more
+  IF (SELECT string_agg(code || ':' || decimals, ',' ORDER BY sort) FROM public.currencies WHERE code IN ('USD','INR','EUR','USDT','BTC')) <> 'USD:2,INR:2,EUR:2,USDT:2,BTC:8' THEN
     RAISE EXCEPTION 'FAIL currencies or decimals differ from CURRENCY_INFO'; END IF;
   IF (public.current_fx_rate('USD')).units_per_usd <> 100 THEN RAISE EXCEPTION 'FAIL the USD rate must be 100'; END IF;
   IF EXISTS (SELECT 1 FROM public.currencies c WHERE (public.current_fx_rate(c.code)).id IS NULL) THEN RAISE EXCEPTION 'FAIL a currency has no rate'; END IF;
@@ -24,7 +24,7 @@ BEGIN
   start_cash := (SELECT starting_cash_cents FROM public.coin_config WHERE id = 1);
   IF (SELECT cash_cents FROM public.wallets WHERE address = addr) <> start_cash OR (SELECT coins FROM public.wallets WHERE address = addr) <> 0 THEN
     RAISE EXCEPTION 'Use a fresh test account with no trades'; END IF;
-  IF (SELECT count(*) FROM public.wallet_balances WHERE wallet = addr) <> (SELECT count(*) - 1 FROM public.currencies) THEN
+  IF (SELECT count(*) FROM public.wallet_balances WHERE wallet = addr) <> (SELECT count(*) FROM public.currencies WHERE code <> 'USD' AND grant_new_wallets) THEN
     RAISE EXCEPTION 'FAIL the wallet is missing a currency balance'; END IF;
   IF EXISTS (SELECT 1 FROM public.wallet_balances b WHERE b.wallet = addr
              AND b.amount <> start_cash * (public.current_fx_rate(b.currency)).units_per_usd / 100) THEN
@@ -108,7 +108,7 @@ BEGIN
   BEGIN PERFORM public.set_fx_rate('INR', 9000, 'not an admin'); RAISE EXCEPTION 'FAIL non-admin set a rate';
   EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Admins only.' THEN RAISE; END IF; END;
   SET LOCAL ROLE authenticated;
-  IF (SELECT count(*) FROM public.wallet_balances WHERE wallet = addr) <> (SELECT count(*) - 1 FROM public.currencies) THEN
+  IF (SELECT count(*) FROM public.wallet_balances WHERE wallet = addr) <> (SELECT count(*) FROM public.currencies WHERE code <> 'USD' AND grant_new_wallets) THEN
     RAISE EXCEPTION 'FAIL the owner cannot read their balances'; END IF;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
   IF EXISTS (SELECT 1 FROM public.wallet_balances WHERE wallet = addr) THEN RAISE EXCEPTION 'FAIL another user can read these balances'; END IF;

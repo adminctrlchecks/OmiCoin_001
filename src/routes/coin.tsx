@@ -37,7 +37,7 @@ function Coin() {
     ["Circulating", `${num(s.circulating)} ${cfg.symbol}`],
     ["Treasury", `${num(s.treasury)} ${cfg.symbol}`],
     ["Trading status", cfg.trading_enabled ? "Open" : "Paused"],
-    ["Pay with", currencies.map((c) => c.code).join(", ")],
+    ["Pay with", currencies.filter((c) => c.active).map((c) => c.code).join(", ")],
   ];
   return (
     <>
@@ -59,7 +59,7 @@ function Coin() {
         <div className="mt-4 overflow-x-auto rounded-2xl border bg-card">
           <table className="w-full text-sm">
             <thead className="bg-muted text-left"><tr><th className="px-4 py-3">Currency</th><th className="px-4 py-3">1 US dollar</th><th className="px-4 py-3">OMI price</th><th className="px-4 py-3">Updated</th></tr></thead>
-            <tbody>{currencies.map((c) => (
+            <tbody>{currencies.filter((c) => c.active).map((c) => (
               // Fixed locale and time zone: this table is rendered on the server too, so the text must match.
               <tr key={c.code} className="border-t"><td className="px-4 py-3">{c.name} ({c.code})</td><td className="px-4 py-3">{money(c.units_per_usd, c.code)}</td><td className="px-4 py-3">{money(unitPrice(cfg.price_cents, c.units_per_usd), c.code)}</td><td className="px-4 py-3">{new Date(c.effective_from).toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" })}</td></tr>
             ))}</tbody>

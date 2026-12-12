@@ -38,17 +38,30 @@ export interface CoinConfig {
 
 export const GENESIS_PREV = "0".repeat(64);
 
-/** Display rules per currency. Decimals must match public.currencies (minor units = 10^decimals per unit). */
-export const CURRENCY_INFO: Record<string, { name: string; decimals: number; prefix?: string; suffix?: string }> = {
+export interface CurrencyInfo { name: string; decimals: number; prefix?: string; suffix?: string }
+
+/** Built-in display rules for the first five currencies, used until the list from public.currencies has loaded
+ *  (and as a fallback). Decimals must match public.currencies (minor units = 10^decimals per unit). */
+export const CURRENCY_INFO: Record<string, CurrencyInfo> = {
   USD: { name: "US dollar", decimals: 2, prefix: "$" },
   INR: { name: "Indian rupee", decimals: 2, prefix: "₹" },
   EUR: { name: "Euro", decimals: 2, prefix: "€" },
   USDT: { name: "Tether", decimals: 2, suffix: " USDT" },
   BTC: { name: "Bitcoin", decimals: 8, suffix: " BTC" },
 };
-export const CURRENCY_CODES = Object.keys(CURRENCY_INFO);
-const infoFor = (code: string) => CURRENCY_INFO[code] ?? { name: code, decimals: 2, suffix: ` ${code}` };
+// Display rules from the database (public.currencies), so a currency an admin adds later shows correctly. Filled by
+// the root route from its loader data on the server and in the browser alike, so both render the same text.
+const registry = new Map<string, CurrencyInfo>();
+export function registerCurrencies(rows: readonly ({ code: string } & CurrencyInfo)[]) {
+  if (!rows.length) return;
+  registry.clear();
+  for (const { code, name, decimals, prefix, suffix } of rows) registry.set(code, { name, decimals, prefix: prefix ?? "", suffix: suffix ?? "" });
+}
+const infoFor = (code: string): CurrencyInfo => registry.get(code) ?? CURRENCY_INFO[code] ?? { name: code, decimals: 2, suffix: ` ${code}` };
 export const decimalsOf = (code: string) => infoFor(code).decimals;
+export const currencyName = (code: string) => infoFor(code).name;
+/** Currency codes in display order (database order once loaded). */
+export const currencyOrder = () => (registry.size ? [...registry.keys()] : Object.keys(CURRENCY_INFO));
 
 /** Integer minor units as a plain decimal string ("8500", 2 -> "85.00"), by string slicing: no floating point. */
 export function decimal(minor: number, decimals: number): string {
@@ -59,7 +72,11 @@ export function decimal(minor: number, decimals: number): string {
 
 /** Money in any supported currency, from integer minor units: "$1,234.50", "₹85.00", "0.00100000 BTC". */
 export function money(minor: number, code = "USD"): string {
-  const c = infoFor(code);
+  return formatMoney(minor, infoFor(code));
+}
+
+/** Integer minor units with explicit display rules (also used to preview a currency before it is added). */
+export function formatMoney(minor: number, c: Pick<CurrencyInfo, "decimals" | "prefix" | "suffix">): string {
   const [int, frac] = decimal(Math.abs(minor), c.decimals).split(".");
   const grouped = int!.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `${minor < 0 ? "-" : ""}${c.prefix ?? ""}${grouped}${frac ? `.${frac}` : ""}${c.suffix ?? ""}`;

@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adminRpcFn, listAuditFn, listFxRatesFn, listPriceVersionsFn, type AdminFn, type FxRateRow } from "@/server/data-fns";
+import { adminRpcFn, listAuditFn, listFxRatesFn, listPriceVersionsFn, type AdminFn, type CurrencyRow, type FxRateRow } from "@/server/data-fns";
 import { configQuery, currenciesQuery, integrityQuery, statsQuery } from "@/lib/omi-queries";
 import { PriceChart } from "@/components/site/PriceChart";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CoinAmount } from "@/components/site/CoinAmount";
-import { CURRENCY_CODES, decimal, decimalsOf, money, num, parseScaled, pct, short, shortId, usd } from "@/lib/omi";
+import { currencyOrder, decimal, decimalsOf, formatMoney, money, num, parseScaled, pct, short, shortId, usd } from "@/lib/omi";
 
 const input = "w-full min-w-0 rounded-lg border bg-background px-3 py-2";
 const btn = "rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50";
@@ -351,7 +351,7 @@ function UserDialog({ userId, onClose }: { userId: string | null; onClose: () =>
                   </dl>
                   <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                     {/* Admin results come back as jsonb, which sorts keys, so put the currencies back in display order. */}
-                    {Object.entries(d.wallet.balances).sort(([a], [b]) => CURRENCY_CODES.indexOf(a) - CURRENCY_CODES.indexOf(b)).map(([code, minor]) => (
+                    {Object.entries(d.wallet.balances).sort(([a], [b]) => currencyOrder().indexOf(a) - currencyOrder().indexOf(b)).map(([code, minor]) => (
                       <div key={code} className="min-w-0 rounded-lg bg-muted p-2"><div className="text-xs text-muted-foreground">{code}</div><div className="truncate font-semibold" title={money(minor, code)}>{money(minor, code)}</div></div>
                     ))}
                   </div>
@@ -485,6 +485,7 @@ export function RatesPanel() {
   );
   return (
     <>
+      <CurrenciesCard currencies={currencies.data ?? []} />
       <Card title="Set an exchange rate" hint="A rate is how much of a currency one US dollar buys. Each change is a new, permanent rate version and never rewrites earlier transactions. Open quotes at the old rate are rejected with PRICE_CHANGED. The US dollar is fixed.">
         <form className="grid gap-4 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (!problem) call.go(); }}>
           <label className="grid gap-1 text-sm font-medium">Currency
@@ -512,6 +513,7 @@ export function RatesPanel() {
           </div>
         </form>
       </Card>
+      <AddCurrencyCard existing={(currencies.data ?? []).map((x) => x.code)} />
       <Card title="Rate history">
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">
@@ -526,6 +528,117 @@ export function RatesPanel() {
   );
 }
 
+
+function CurrenciesCard({ currencies }: { currencies: CurrencyRow[] }) {
+  const [reason, setReason] = useState("");
+  const toggle = useAdminCall(
+    (code: string, active: boolean) => rpc("set_currency_active", { p_code: code, p_active: active, p_reason: reason.trim() }),
+    ["currencies", "fx_rates", "audit_log"],
+    "Currency updated.",
+    () => setReason(""),
+  );
+  const reasonOk = reason.trim().length >= 3;
+  return (
+    <Card title="Currencies" hint="Switching a currency off hides it from Buy / Sell and refuses quotes and orders in it. People keep their balances in it, and past transactions don't change. The US dollar is always on.">
+      <label className="mb-4 grid max-w-md gap-1 text-sm font-medium">Reason for switching on or off
+        <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      {toggle.msg && <div className="mb-3"><Status {...toggle.msg} /></div>}
+      <div className="overflow-x-auto rounded-xl border">
+        <table className="w-full min-w-[720px] text-sm">
+          <thead className="bg-muted text-left"><tr>
+            <th className="px-4 py-3">Currency</th><th className="px-4 py-3">Shows as</th><th className="px-4 py-3">Decimals</th><th className="px-4 py-3">1 USD =</th>
+            <th className="px-4 py-3">New wallets get</th><th className="px-4 py-3">Status</th><th className="px-4 py-3"><span className="sr-only">Action</span></th>
+          </tr></thead>
+          <tbody>{currencies.map((c) => (
+            <tr key={c.code} className="border-t">
+              <td className="px-4 py-3">{c.name} <span className="text-muted-foreground">({c.code})</span></td>
+              <td className="whitespace-nowrap px-4 py-3">{formatMoney(1234 * 10 ** c.decimals + (c.decimals ? 5 * 10 ** (c.decimals - 1) : 0), c)}</td>
+              <td className="px-4 py-3">{c.decimals}</td>
+              <td className="whitespace-nowrap px-4 py-3">{money(c.units_per_usd, c.code)}</td>
+              <td className="px-4 py-3">{c.code === "USD" ? "Starting cash" : c.grant_new_wallets ? "Starting cash's worth" : "Zero"}</td>
+              <td className="px-4 py-3">{c.active ? <span className="text-buy">Active</span> : <span className="text-sell">Inactive</span>}</td>
+              <td className="px-4 py-3 text-right">{c.code === "USD" ? <span className="text-xs text-muted-foreground">Always on</span> : (
+                <button type="button" disabled={!reasonOk || toggle.pending} onClick={() => toggle.go(c.code, !c.active)} className="rounded-full border px-3 py-1 text-xs font-semibold disabled:opacity-50">{c.active ? "Switch off" : "Switch on"}</button>
+              )}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      {!reasonOk && <p className="mt-2 text-xs text-muted-foreground">Enter a reason (at least 3 characters) to switch a currency on or off.</p>}
+    </Card>
+  );
+}
+
+function AddCurrencyCard({ existing }: { existing: string[] }) {
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [prefix, setPrefix] = useState("");
+  const [suffix, setSuffix] = useState("");
+  const [decimals, setDecimals] = useState(2);
+  const [rate, setRate] = useState("");
+  const [grant, setGrant] = useState<"yes" | "no" | "">("");
+  const [reason, setReason] = useState("");
+  const [typed, setTyped] = useState("");
+  const c = code.trim().toUpperCase();
+  const units = rate === "" ? null : parseScaled(rate, decimals);
+  const problem =
+    !/^[A-Z]{3,5}$/.test(c) ? "Enter a code of 3 to 5 letters, like GBP."
+    : existing.includes(c) ? `${c} already exists.`
+    : name.trim().length < 2 || name.trim().length > 40 ? "Enter a name of 2 to 40 characters."
+    : prefix === "" && suffix === "" ? "Enter a symbol to show before or after the amount."
+    : units === null || units < 1 ? `Enter how much ${c} one US dollar buys, with at most ${decimals} decimals.`
+    : units > 100_000_000 ? "That rate is above the limit."
+    : grant === "" ? "Choose what existing and new wallets get."
+    : reason.trim().length < 3 ? "Give a reason (at least 3 characters) for the audit log."
+    : typed.trim().toUpperCase() !== c ? `Type ${c} to confirm.`
+    : null;
+  const call = useAdminCall(
+    () => rpc("add_currency", { p_code: c, p_name: name.trim(), p_decimals: decimals, p_prefix: prefix, p_suffix: suffix, p_units_per_usd: units!, p_grant_wallets: grant === "yes", p_reason: reason.trim() }),
+    ["currencies", "fx_rates", "audit_log", "admin_users", "admin_user"],
+    `${c} added as inactive. Check its rate, then switch it on in the list above.`,
+    () => { setCode(""); setName(""); setPrefix(""); setSuffix(""); setDecimals(2); setRate(""); setGrant(""); setReason(""); setTyped(""); },
+  );
+  return (
+    <Card title="Add a currency" hint="A new currency starts switched off, so you can check its rate before anyone trades in it. Its code and decimals can never be changed afterwards.">
+      <form className="grid gap-4 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (!problem) call.go(); }}>
+        <label className="grid gap-1 text-sm font-medium">Code
+          <input className={input} maxLength={5} placeholder="GBP" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} /></label>
+        <label className="grid gap-1 text-sm font-medium">Name
+          <input className={input} maxLength={40} placeholder="British pound" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="grid gap-1 text-sm font-medium">Decimals
+          <select className={input} value={decimals} onChange={(e) => { setDecimals(Number(e.target.value)); setRate(""); }}>
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}{n === 2 ? " (most currencies)" : n === 8 ? " (like BTC)" : n === 0 ? " (like JPY)" : ""}</option>)}
+          </select></label>
+        <label className="grid gap-1 text-sm font-medium">Symbol before the amount
+          <input className={input} maxLength={8} placeholder="£" value={prefix} onChange={(e) => setPrefix(e.target.value)} /></label>
+        <label className="grid gap-1 text-sm font-medium">Symbol after the amount
+          <input className={input} maxLength={8} placeholder=" GBP" value={suffix} onChange={(e) => setSuffix(e.target.value)} /></label>
+        <label className="grid gap-1 text-sm font-medium">{c ? `${c} per 1 USD` : "Rate per 1 USD"}
+          <input className={input} inputMode="decimal" placeholder={decimals ? `0.${"0".repeat(decimals - 1)}1` : "1"} value={rate} onChange={(e) => setRate(e.target.value)} /></label>
+        <fieldset className="grid gap-2 text-sm sm:col-span-3">
+          <legend className="mb-1 font-medium">Starting balance</legend>
+          <label className="flex items-center gap-2"><input type="radio" name="grant" checked={grant === "yes"} onChange={() => setGrant("yes")} /> Every wallet, existing and new, gets the starting cash's worth</label>
+          <label className="flex items-center gap-2"><input type="radio" name="grant" checked={grant === "no"} onChange={() => setGrant("no")} /> Wallets start at zero (balances only come from selling OMI into it)</label>
+        </fieldset>
+        <label className="grid gap-1 text-sm font-medium sm:col-span-2">Reason
+          <input className={input} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        <label className="grid gap-1 text-sm font-medium">{c ? `Type ${c} to confirm` : "Type the code to confirm"}
+          <input className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>
+        {(prefix || suffix) && (
+          <div className="rounded-xl bg-muted p-4 text-sm sm:col-span-3" aria-live="polite">
+            Amounts will show like <b>{formatMoney(1234 * 10 ** decimals + (decimals ? 5 * 10 ** (decimals - 1) : 0), { decimals, prefix, suffix })}</b>
+            {units !== null && units >= 1 && <> · 1 USD = <b>{formatMoney(units, { decimals, prefix, suffix })}</b></>}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+          <button type="submit" disabled={!!problem || call.pending} className={btn}>{call.pending ? "Adding…" : "Add currency"}</button>
+          {problem && (code || name || rate || reason) && <span className="text-sm text-muted-foreground">{problem}</span>}
+          {call.msg && <Status {...call.msg} />}
+        </div>
+      </form>
+    </Card>
+  );
+}
 
 /* ---------------------------------------------------------------- Integrity */
 export function IntegrityPanel() {

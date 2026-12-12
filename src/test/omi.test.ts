@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
-import { feeFor, quote, maxAmount, money, preimage, sha256Hex, shortId, toUsdCents, unitPrice, GENESIS_PREV } from "@/lib/omi";
+import { CURRENCY_INFO, currencyName, currencyOrder, decimalsOf, feeFor, formatMoney, quote, maxAmount, money, preimage, registerCurrencies, sha256Hex, shortId, toUsdCents, unitPrice, GENESIS_PREV } from "@/lib/omi";
 
 describe("coin math", () => {
   it("buy of 100 OMI at $1.00 costs $100.50 with the 0.5% fee", () => {
@@ -81,6 +81,24 @@ describe("currencies", () => {
     expect(money(1000000, "USDT")).toBe("10,000.00 USDT");
     expect(money(10000000, "BTC")).toBe("0.10000000 BTC");
     expect(money(1, "BTC")).toBe("0.00000001 BTC");
+  });
+  it("shows a currency added later with the display rules loaded from the database", () => {
+    expect(money(123450, "GBP")).toBe("1,234.50 GBP");          // unknown yet: generic fallback
+    registerCurrencies([
+      ...Object.entries(CURRENCY_INFO).map(([code, c]) => ({ code, ...c })),
+      { code: "GBP", name: "British pound", decimals: 2, prefix: "£", suffix: "" },
+      { code: "JPY", name: "Japanese yen", decimals: 0, prefix: "¥", suffix: "" },
+    ]);
+    try {
+      expect(money(123450, "GBP")).toBe("£1,234.50");
+      expect(money(1234, "JPY")).toBe("¥1,234");
+      expect([decimalsOf("JPY"), currencyName("GBP")]).toEqual([0, "British pound"]);
+      expect(currencyOrder()).toEqual(["USD", "INR", "EUR", "USDT", "BTC", "GBP", "JPY"]);
+      expect(money(10050, "USD")).toBe("$100.50");
+    } finally {
+      registerCurrencies(Object.entries(CURRENCY_INFO).map(([code, c]) => ({ code, ...c })));
+    }
+    expect(formatMoney(150, { decimals: 3, prefix: "", suffix: " TEST" })).toBe("0.150 TEST");
   });
   it("converts a balance to US cents at a rate, rounding down", () => {
     expect(toUsdCents(85000000, 8500)).toBe(1000000);

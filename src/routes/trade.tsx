@@ -14,7 +14,7 @@ export const Route = createFileRoute("/trade")({
   head: () => ({
     meta: [
       { title: "Buy & sell Omicoin (OMI)" },
-      { name: "description", content: "Buy or sell OMI with USD, INR, EUR, USDT or BTC at the published price with a flat fee. Every order gets its own transaction ID." },
+      { name: "description", content: "Buy or sell OMI in US dollars and other supported currencies at the published price with a flat fee. Every order gets its own transaction ID." },
       { property: "og:title", content: "Buy & sell Omicoin" },
       { property: "og:description", content: "Every OMI order is recorded on the public ledger with its own transaction ID." },
       { property: "og:type", content: "website" },
@@ -38,13 +38,16 @@ function Trade() {
   const { quote: q, receipt, setReceipt, error } = trade;
   // An order whose result is unknown is retried in its own currency: show that currency while it is pending.
   useEffect(() => { if (trade.pendingCurrency && trade.pendingCurrency !== currency) setCurrency(trade.pendingCurrency); }, [trade.pendingCurrency, currency]);
+  // Only active currencies can be chosen. If the chosen one is switched off, fall back to US dollars.
+  const tradable = currencies.filter((c) => c.active);
+  useEffect(() => { if (!trade.pendingCurrency && !tradable.some((c) => c.code === currency)) setCurrency("USD"); }, [tradable, currency, trade.pendingCurrency]);
   const history = useQuery({ ...ledgerQuery({ wallet: key?.address ?? "", limit: 5 }), enabled: !!key });
 
   const rate = currencies.find((c) => c.code === currency);
   const balance = wallet?.balances[currency] ?? 0;
   const max = wallet && rate ? maxAmount(side, wallet.coins, balance, unitPrice(cfg.price_cents, rate.units_per_usd), cfg.fee_bps, cfg.max_amount) : 0;
   const buy = side === "BUY";
-  const codes = currencies.map((c) => c.code);
+  const codes = tradable.map((c) => c.code);
   const codeList = codes.length > 1 ? `${codes.slice(0, -1).join(", ")} or ${codes.at(-1)}` : codes.join("");
 
   return (
@@ -62,7 +65,7 @@ function Trade() {
           </div>
           <div id="cur-label" className="mt-6 text-sm font-semibold">{buy ? "Pay with" : "Receive in"}</div>
           <div role="radiogroup" aria-labelledby="cur-label" className="mt-2 flex flex-wrap gap-2">
-            {currencies.map((c) => (
+            {tradable.map((c) => (
               <Button key={c.code} type="button" variant="outline" role="radio" aria-checked={currency === c.code} aria-label={`${c.code} (${c.name})`} disabled={trade.locked}
                 onClick={() => { setCurrency(c.code); trade.clearError(); }}
                 className={`h-auto rounded-full px-4 py-1.5 text-sm font-semibold hover:bg-muted ${currency === c.code ? "border-primary text-primary" : ""}`}>{c.code}</Button>

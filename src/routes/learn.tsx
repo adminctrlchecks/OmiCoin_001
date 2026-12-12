@@ -18,7 +18,7 @@ export const Route = createFileRoute("/learn")({
 
 const STEPS = [
   ["Open your wallet", "Create an account and your wallet is ready instantly, with its own address starting with OMI."],
-  ["Place an order", "Choose how much OMI to buy or sell, and pay or be paid in USD, INR, EUR, USDT or BTC. You see the full cost before you confirm."],
+  ["Place an order", "Choose how much OMI to buy or sell, and pay or be paid in US dollars or another supported currency. You see the full cost before you confirm."],
   ["Get a transaction ID", "Your order is confirmed straight away and gets its own unique transaction ID."],
   ["Recorded permanently", "The transaction is added to the public ledger. Records are never edited or deleted."],
   ["Look it up anytime", "Find any transaction on the ledger by its ID or by wallet address."],

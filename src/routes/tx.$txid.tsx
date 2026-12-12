@@ -4,7 +4,7 @@ import { CheckCircle2 } from "lucide-react";
 import { PageHead } from "@/components/site/SiteLayout";
 import { CopyButton, TypeBadge } from "@/components/site/TxTable";
 import { txQuery } from "@/lib/omi-queries";
-import { CURRENCY_INFO, money, num, shortId } from "@/lib/omi";
+import { currencyName, money, num, shortId } from "@/lib/omi";
 
 export const Route = createFileRoute("/tx/$txid")({
   loader: async ({ context: { queryClient }, params }) => {
@@ -64,7 +64,7 @@ function TxPage() {
     ["Type", <TypeBadge key="t" type={tx.type} />],
     ["Wallet", <span key="w" className="break-all font-mono">{tx.wallet}</span>],
     ["Amount", `${num(tx.amount)} OMI`],
-    ["Currency", `${CURRENCY_INFO[tx.currency]?.name ?? tx.currency} (${tx.currency})`],
+    ["Currency", `${currencyName(tx.currency)} (${tx.currency})`],
     ["Price", money(tx.price_cents, tx.currency)],
     ["Fee", money(tx.fee_cents, tx.currency)],
     ["Total", money(tx.total_cents, tx.currency)],

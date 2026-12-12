@@ -90,6 +90,8 @@ INSERT INTO public.user_roles (user_id, role) SELECT id, 'admin' FROM auth.users
 The admin console is at `/admin`. Grant the first admin by SQL (see First admin); after that, admins add or remove other admins in the Users tab.
 | Task | Where | What happens |
 | --- | --- | --- |
+| Add a currency | Exchange rates → Add a currency | Code, name, symbol, decimals, starting rate and whether wallets get the starting cash's worth; type the code to confirm. It starts switched off. Code and decimals can never change, and currencies are never deleted. Audited as `currency.add`. |
+| Switch a currency on or off | Exchange rates → Currencies | Needs a reason. Off: hidden from Buy / Sell, quotes and orders refused (`CURRENCY_UNAVAILABLE`); balances and past transactions are kept and shown as paused. USD is always on. Audited as `currency.activate` / `currency.deactivate`. |
 | Change price or fee | Price & fee | New immutable `price_versions` row; old ledger records keep their price; open quotes get `PRICE_CHANGED`. Moves over 20% need typing CONFIRM. |
 | Pause or resume trading | Trading | `execute_trade` returns `TRADING_PAUSED`; a public banner shows the reason. |
 | See a user's details | Users → View | Account (email, display name, joined, email confirmed, last sign-in, devices signed in), wallet, every balance and the last 10 transactions. Password hashes, session tokens and email links are never returned. |
@@ -111,8 +113,9 @@ All admin writes are SECURITY DEFINER functions that check `has_role(auth.uid(),
   `Get-Content src\test\step9-database.sql -Raw | docker exec -i omicoin-pg psql -U postgres -d omicoin -v ON_ERROR_STOP=1 -q`
   (`step9-database.sql` needs one admin user; `step4-database.sql` and `step10-currency-database.sql` need `set omi.test_user = '<uuid of a confirmed account with no trades>';` first).
   `step11-admin-users-database.sql` (no setup needed) covers user management: admin-only access, no secrets in the list or details, grant and removal rules, audit entries, and no direct role writes.
+  `step12-currency-management-database.sql` (no setup needed) covers adding currencies and switching them on and off.
   `step10-currency-database.sql` covers the currencies: starting balances, the shared INR preimage vector, buying in INR, selling into BTC, stale or missing rates, private balances and admin-only rate changes.
-- Currencies: wallets hold USD (`wallets.cash_cents`) plus INR, EUR, USDT and BTC (`wallet_balances`) as test amounts. Rates are set in the admin console (Exchange rates tab). The first rates are placeholders (₹85.00, €0.92, 1.00 USDT, 0.00001000 BTC per dollar): set real ones before relying on them.
+- Currencies: wallets hold USD (`wallets.cash_cents`) plus INR, EUR, USDT and BTC (`wallet_balances`) as test amounts. Rates are set in the admin console (Exchange rates tab). The first rates are placeholders (₹85.00, €0.92, 1.00 USDT, 0.00001000 BTC per dollar): set real ones before relying on them. Admins can add currencies and switch them on or off in the same tab (see the runbook).
 
 ## Deploying
 `deploy/OMICOIN-SERVER-PLAN.md` is the written plan and `deploy/native/` holds the cluster config, role/database bootstrap and
